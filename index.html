@@ -123,7 +123,7 @@ async function loadPlayerDatabase(){
  try{
   const headers={apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+SUPABASE_PUBLISHABLE_KEY};
   const [playersResponse,ratingsResponse,countriesResponse,careersResponse,honoursResponse]=await Promise.all([
-   fetch(SUPABASE_URL+'/rest/v1/players?select=id,full_name,display_name,date_of_birth,country_id,primary_position,secondary_positions,preferred_foot,playing_era,biography,data_source,source_url&order=display_name.asc',{headers}),
+   fetch(SUPABASE_URL+'/rest/v1/players?select=id,full_name,display_name,date_of_birth,date_of_death,country_id,primary_position,secondary_positions,preferred_foot,playing_era,biography,data_source,source_url&order=display_name.asc',{headers}),
    fetch(SUPABASE_URL+'/rest/v1/player_attributes?select=player_id,overall_rating,pace,shooting,passing,dribbling,defending,physical,goalkeeping,aerial,composure,work_rate,rating_basis,notes',{headers}),
    fetch(SUPABASE_URL+'/rest/v1/countries?select=id,name,iso2,flag_emoji',{headers}),
    fetch(SUPABASE_URL+'/rest/v1/player_careers?select=player_id,club_name,start_year,end_year,appearances,goals,assists,competition_or_level,is_loan,notes&order=start_year.asc',{headers}),
@@ -183,7 +183,7 @@ function openPlayerProfile(id){
  const careers=careerDatabase.filter(x=>String(x.player_id)===String(p.id));
  const honours=honourDatabase.filter(x=>String(x.player_id)===String(p.id));
  const r=p.rating;
- const age=p.date_of_birth?Math.floor((Date.now()-new Date(p.date_of_birth+'T00:00:00').getTime())/31557600000):null;
+ const ageDate=p.date_of_death||new Date().toISOString().slice(0,10);const age=p.date_of_birth?Math.floor((new Date(ageDate+'T00:00:00').getTime()-new Date(p.date_of_birth+'T00:00:00').getTime())/31557600000):null;const ageLabel=p.date_of_death?'Age at death':'Age';
  $('profileTitle').textContent=p.name;
  const careerHtml=careers.length?careers.map(x=>`<div class="career-row"><strong>${escapeHtml(x.club_name||'Club not recorded')}</strong><div class="muted">${x.start_year||'?'} – ${x.end_year||'Present'}${x.is_loan?' · Loan':''}</div><div>${[x.appearances!=null?x.appearances+' apps':null,x.goals!=null?x.goals+' goals':null,x.assists!=null?x.assists+' assists':null].filter(Boolean).join(' · ')}</div>${x.competition_or_level?'<small class="muted">'+escapeHtml(x.competition_or_level)+'</small>':''}</div>`).join(''):'<small class="muted">No career history has been added yet.</small>';
  const honoursHtml=honours.length?honours.map(x=>`<div class="honour-row"><strong>${escapeHtml(x.honour_name)}</strong><div class="muted">${escapeHtml([x.season_or_year,x.awarding_body].filter(Boolean).join(' · '))}</div></div>`).join(''):'<small class="muted">No honours have been added yet.</small>';
@@ -192,7 +192,7 @@ function openPlayerProfile(id){
   <div class="profile-section"><div class="profile-top"><div><h3 style="margin:0 0 5px">${escapeHtml(p.name)}</h3><span class="muted">${escapeHtml(p.playing_era||'Era not recorded')}</span></div>${r?'<span class="rating-pill">'+r.overall_rating+' OVR</span>':'<span class="rating-pill">Unrated</span>'}</div>
    <div class="profile-meta" style="margin-top:12px">
     <div><small>Nationality</small><strong>${escapeHtml((country?.flag_emoji?country.flag_emoji+' ':'')+(country?.name||'Not recorded'))}</strong></div>
-    <div><small>Date of birth</small><strong>${formatDate(p.date_of_birth)}${age!==null?' · '+age+' years old':''}</strong></div>
+    <div><small>Date of birth</small><strong>${formatDate(p.date_of_birth)}${age!==null?' · '+age+' years old'+(p.date_of_death?' at death':''):''}</strong></div>
     <div><small>Position</small><strong>${escapeHtml(p.primary_position||'Not recorded')}${p.secondary_positions?.length?' · '+escapeHtml(p.secondary_positions.join(', ')):''}</strong></div>
     <div><small>Preferred foot</small><strong>${escapeHtml(p.preferred_foot||'Not recorded')}</strong></div>
    </div>${p.biography?'<p style="line-height:1.5">'+escapeHtml(p.biography)+'</p>':''}
