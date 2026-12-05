@@ -63,7 +63,7 @@ button:active{transform:scale(.98)}
   <div class="field"><label for="selected">Selected player</label><select id="selected"></select></div>
   <div class="field"><label for="playerName">Player name</label><input id="playerName" maxlength="40"></div>
   <div class="field"><label for="playerPosition">Position label</label><select id="playerPosition">
-    <option>GK</option><option>RB</option><option>RCB</option><option>CB</option><option>LCB</option><option>LB</option><option>RWB</option><option>LWB</option><option>CDM</option><option>CM</option><option>CAM</option><option>RM</option><option>LM</option><option>RW</option><option>LW</option><option>CF</option><option>ST</option>
+    <option>GK</option><option>RB</option><option>RCB</option><option>CB</option><option>LCB</option><option>LB</option><option>RWB</option><option>LWB</option><option>CDM</option><option>LDM</option><option>RDM</option><option>CM</option><option>LCM</option><option>RCM</option><option>CAM</option><option>RM</option><option>LM</option><option>RW</option><option>LW</option><option>CF</option><option>ST</option>
   </select></div>
   <div class="field"><label>Squad (11 players)</label><div class="player-list" id="playerList"></div></div>
   <div class="actions"><button id="addPlayer">Edit selected</button><button id="captainBtn">Make captain</button></div>
@@ -86,13 +86,13 @@ const initial=[
  {name:"Lionel Messi",pos:"RW",x:82,y:16}
 ];
 const layouts={
- "4-3-3":[[50,91],[15,73],[38,73],[62,73],[85,73],[50,56],[32,39],[68,39],[18,16],[50,12],[82,16]],
- "4-2-3-1":[[50,91],[15,73],[38,73],[62,73],[85,73],[38,57],[62,57],[18,34],[50,31],[82,34],[50,12]],
- "4-4-2":[[50,91],[15,73],[38,73],[62,73],[85,73],[18,49],[39,49],[61,49],[82,49],[38,15],[62,15]],
- "3-5-2":[[50,91],[23,73],[50,75],[77,73],[10,49],[32,49],[50,58],[68,49],[90,49],[38,15],[62,15]],
- "3-4-3":[[50,91],[23,73],[50,75],[77,73],[18,49],[39,49],[61,49],[82,49],[18,16],[50,12],[82,16]],
- "5-3-2":[[50,91],[10,73],[30,73],[50,75],[70,73],[90,73],[28,42],[50,51],[72,42],[38,15],[62,15]],
- "4-1-2-3":[[50,91],[15,73],[38,73],[62,73],[85,73],[50,56],[32,39],[68,39],[18,16],[50,12],[82,16]]
+ "4-3-3":{xy:[[50,91],[15,73],[38,73],[62,73],[85,73],[50,56],[32,39],[68,39],[18,16],[50,12],[82,16]],pos:["GK","LB","LCB","RCB","RB","CDM","LCM","RCM","LW","ST","RW"]},
+ "4-2-3-1":{xy:[[50,91],[15,73],[38,73],[62,73],[85,73],[38,57],[62,57],[18,34],[50,31],[82,34],[50,12]],pos:["GK","LB","LCB","RCB","RB","LDM","RDM","LW","CAM","RW","ST"]},
+ "4-4-2":{xy:[[50,91],[15,73],[38,73],[62,73],[85,73],[18,49],[39,49],[61,49],[82,49],[38,15],[62,15]],pos:["GK","LB","LCB","RCB","RB","LM","LCM","RCM","RM","ST","ST"]},
+ "3-5-2":{xy:[[50,91],[23,73],[50,75],[77,73],[10,49],[32,49],[50,58],[68,49],[90,49],[38,15],[62,15]],pos:["GK","LCB","CB","RCB","LWB","LCM","CM","RCM","RWB","ST","ST"]},
+ "3-4-3":{xy:[[50,91],[23,73],[50,75],[77,73],[18,49],[39,49],[61,49],[82,49],[18,16],[50,12],[82,16]],pos:["GK","LCB","CB","RCB","LM","LCM","RCM","RM","LW","ST","RW"]},
+ "5-3-2":{xy:[[50,91],[10,73],[30,73],[50,75],[70,73],[90,73],[28,42],[50,51],[72,42],[38,15],[62,15]],pos:["GK","LWB","LCB","CB","RCB","RWB","LCM","CM","RCM","ST","ST"]},
+ "4-1-2-3":{xy:[[50,91],[15,73],[38,73],[62,73],[85,73],[50,56],[32,39],[68,39],[18,16],[50,12],[82,16]],pos:["GK","LB","LCB","RCB","RB","CDM","LCM","RCM","LW","ST","RW"]}
 };
 let squad=structuredClone(initial), selected=0, captain=9, dragIndex=null, dragStart=null, moved=false;
 const pitch=document.getElementById('pitch'), $=id=>document.getElementById(id);
@@ -152,7 +152,7 @@ $('captainBtn').onclick=()=>{captain=selected;render();$('status').textContent=s
 $('addPlayer').onclick=()=>{squad[selected].name=$('playerName').value.trim()||squad[selected].name;squad[selected].pos=$('playerPosition').value;render();$('status').textContent='Player details updated.'};
 $('apply').onclick=()=>{
  const key=$('formation').value;if(key==='Custom'){ $('status').textContent='Custom formation selected. Drag the markers to shape it.';return;}
- layouts[key].forEach((xy,i)=>{squad[i].x=xy[0];squad[i].y=xy[1]});render();$('status').textContent=key+' formation applied. Position slots are fixed; drag players onto each other to swap.';
+ layouts[key].xy.forEach((xy,i)=>{squad[i].x=xy[0];squad[i].y=xy[1];squad[i].pos=layouts[key].pos[i]});render();$('status').textContent=key+' formation applied with its correct position labels.';
 };
 $('reset').onclick=()=>{squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
 $('save').onclick=()=>{
