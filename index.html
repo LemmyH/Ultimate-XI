@@ -93,7 +93,7 @@ const layouts={
  "5-3-2":[[50,91],[10,73],[30,73],[50,75],[70,73],[90,73],[28,42],[50,51],[72,42],[38,15],[62,15]],
  "4-1-2-3":[[50,91],[15,73],[38,73],[62,73],[85,73],[50,56],[32,39],[68,39],[18,16],[50,12],[82,16]]
 };
-let squad=structuredClone(initial), selected=0, captain=9, dragIndex=null, moved=false;
+let squad=structuredClone(initial), selected=0, captain=9, dragIndex=null, dragStart=null, moved=false;
 const pitch=document.getElementById('pitch'), $=id=>document.getElementById(id);
 function render(){
  pitch.querySelectorAll('.player').forEach(e=>e.remove());
@@ -111,7 +111,7 @@ function render(){
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function selectPlayer(i){selected=i;$('selected').value=i;render();}
 function startDrag(e){
- e.preventDefault();dragIndex=+e.currentTarget.dataset.i;selected=dragIndex;moved=false;e.currentTarget.classList.add('dragging');e.currentTarget.setPointerCapture(e.pointerId);
+ e.preventDefault();dragIndex=+e.currentTarget.dataset.i;selected=dragIndex;dragStart={x:squad[dragIndex].x,y:squad[dragIndex].y};moved=false;e.currentTarget.classList.add('dragging');e.currentTarget.setPointerCapture(e.pointerId);
  e.currentTarget.addEventListener('pointermove',moveDrag);e.currentTarget.addEventListener('pointerup',endDrag,{once:true});e.currentTarget.addEventListener('pointercancel',endDrag,{once:true});renderSideOnly();
 }
 function moveDrag(e){
@@ -121,7 +121,29 @@ function moveDrag(e){
  squad[dragIndex].x=x;squad[dragIndex].y=y;moved=true;
  const el=pitch.querySelector(`[data-i="${dragIndex}"]`);if(el){el.style.left=x+'%';el.style.top=y+'%';}
 }
-function endDrag(e){dragIndex=null;render();$('status').textContent=moved?'Position updated.':'Player selected.';}
+function endDrag(e){
+ if(dragIndex!==null && moved){
+  const from=dragStart;
+  let target=-1,best=Infinity;
+  squad.forEach((p,i)=>{
+   if(i===dragIndex)return;
+   const dx=p.x-squad[dragIndex].x,dy=p.y-squad[dragIndex].y;
+   const distance=Math.hypot(dx,dy);
+   if(distance<best){best=distance;target=i;}
+  });
+  if(target!==-1 && best<8){
+   const destination={x:squad[target].x,y:squad[target].y};
+   squad[target].x=from.x;squad[target].y=from.y;
+   squad[dragIndex].x=destination.x;squad[dragIndex].y=destination.y;
+   $('status').textContent=squad[dragIndex].name+' and '+squad[target].name+' swapped positions.';
+  }else{
+   $('status').textContent='Position updated.';
+  }
+ }else{
+  $('status').textContent='Player selected.';
+ }
+ dragIndex=null;dragStart=null;render();
+}
 function renderSideOnly(){ $('selected').value=selected;$('playerName').value=squad[selected].name;$('playerPosition').value=squad[selected].pos; }
 $('selected').onchange=e=>selectPlayer(+e.target.value);
 $('captain').onchange=e=>{captain=+e.target.value;render();$('status').textContent='Captain updated.'};
