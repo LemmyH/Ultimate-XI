@@ -6,6 +6,9 @@ insert into public.countries (name, iso2)
 values ('Brazil','BR'), ('Argentina','AR'), ('Portugal','PT'), ('France','FR')
 on conflict (name) do nothing;
 
+create unique index if not exists players_display_name_unique_idx
+  on public.players (lower(display_name)) where display_name is not null;
+
 insert into public.players
 (full_name, display_name, date_of_birth, country_id, primary_position, secondary_positions, preferred_foot, playing_era, biography, data_source, source_url, is_active)
 select v.full_name, v.display_name, v.date_of_birth, c.id, v.primary_position, v.secondary_positions, v.preferred_foot, v.playing_era, v.biography, v.data_source, v.source_url, false
