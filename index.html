@@ -282,6 +282,6 @@ $('save').onclick=()=>{
  }
  if(persistSavedTeams()){renderSavedTeams();$('status').textContent=data.teamName+' saved on this device ('+savedTeams.length+'/10).';}
 };
-readSavedTeams();render();renderLibrary();renderSavedTeams();
+readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase();
 </script>
 </body></html>
