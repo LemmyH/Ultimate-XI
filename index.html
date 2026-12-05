@@ -33,6 +33,7 @@ button:active{transform:scale(.98)}
 .player-list{display:grid;gap:7px;max-height:310px;overflow:auto}.library-list{display:grid;gap:7px;max-height:300px;overflow:auto}.library-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--line);border-radius:9px}.library-row strong{font-size:13px}.library-row span{display:block;font-size:11px;color:var(--muted)}.library-row button{padding:7px 9px;font-size:12px}.library-tools{display:grid;grid-template-columns:1fr 110px;gap:7px}.player-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--line);border-radius:9px}
 .player-row strong{font-size:13px}.player-row span{font-size:11px;color:var(--muted)}
 .rating-pill{display:inline-block;background:#263b2d;color:var(--accent);border:1px solid #49694f;border-radius:7px;padding:2px 6px;font-size:11px;font-weight:800;margin-left:5px}.attribute-card{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px}.attribute-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.attribute-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px}.attribute-item{display:grid;gap:3px}.attribute-label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}.attribute-track{height:6px;background:#0d1712;border-radius:8px;overflow:hidden}.attribute-fill{height:100%;background:var(--accent);border-radius:8px}
+.profile-overlay{display:none;position:fixed;inset:0;background:#000b;z-index:20;padding:16px;overflow:auto}.profile-dialog{max-width:680px;margin:5vh auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 18px 60px #0009}.profile-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.profile-section{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.profile-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.profile-meta div{background:#101714;padding:9px;border-radius:8px}.profile-meta small{display:block;color:var(--muted);font-size:11px}.career-row,.honour-row{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.library-row .row-actions{display:flex;gap:6px}.library-row .row-actions button{padding:7px 8px;font-size:12px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
 .status{font-size:12px;color:var(--muted);min-height:18px}
 @media(max-width:720px){main{padding:12px}.layout{grid-template-columns:1fr}.pitch{max-height:760px}.panel{padding:12px}}
@@ -77,6 +78,12 @@ button:active{transform:scale(.98)}
 </aside>
 </div>
 </main>
+<div class="profile-overlay" id="profileOverlay" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+ <div class="profile-dialog">
+  <div class="profile-top"><h2 id="profileTitle" style="margin:0;font-size:21px">Player profile</h2><button id="closeProfile" aria-label="Close player profile">Close ✕</button></div>
+  <div id="fullProfile"><small class="muted">Loading profile…</small></div>
+ </div>
+</div>
 <script>
 const initial=[
  {name:"Manuel Neuer",pos:"GK",x:50,y:91},
@@ -102,7 +109,7 @@ const layouts={
 };
 const SUPABASE_URL="https://fetwyxqvyopvrnmfiuoz.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_bBoGbQ2oai2v4tXpaJ05uA_vDSTCVCC";
-let playerDatabase=[];
+let playerDatabase=[];\nlet countryDatabase=[], careerDatabase=[], honourDatabase=[];
 function positionGroup(position){
  const p=String(position||"").toUpperCase();
  if(p==="GK")return "GK";
@@ -114,15 +121,18 @@ async function loadPlayerDatabase(){
  $('libraryList').innerHTML='<small class="muted">Loading players from Ultimate XI database…</small>';
  try{
   const headers={apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+SUPABASE_PUBLISHABLE_KEY};
-  const [playersResponse,ratingsResponse]=await Promise.all([
-   fetch(SUPABASE_URL+'/rest/v1/players?select=id,full_name,display_name,primary_position,secondary_positions&order=display_name.asc',{headers}),
-   fetch(SUPABASE_URL+'/rest/v1/player_attributes?select=player_id,overall_rating,pace,shooting,passing,dribbling,defending,physical,goalkeeping,aerial,composure,work_rate',{headers})
+  const [playersResponse,ratingsResponse,countriesResponse,careersResponse,honoursResponse]=await Promise.all([
+   fetch(SUPABASE_URL+'/rest/v1/players?select=id,full_name,display_name,date_of_birth,country_id,primary_position,secondary_positions,preferred_foot,playing_era,biography,data_source,source_url&order=display_name.asc',{headers}),
+   fetch(SUPABASE_URL+'/rest/v1/player_attributes?select=player_id,overall_rating,pace,shooting,passing,dribbling,defending,physical,goalkeeping,aerial,composure,work_rate,rating_basis,notes',{headers}),
+   fetch(SUPABASE_URL+'/rest/v1/countries?select=id,name,iso2,flag_emoji',{headers}),
+   fetch(SUPABASE_URL+'/rest/v1/player_careers?select=player_id,club_name,start_year,end_year,appearances,goals,assists,competition_or_level,is_loan,notes&order=start_year.asc',{headers}),
+   fetch(SUPABASE_URL+'/rest/v1/player_honours?select=player_id,honour_name,awarding_body,season_or_year,honour_type,notes&order=season_or_year.desc',{headers})
   ]);
-  if(!playersResponse.ok)throw new Error('Player request returned HTTP '+playersResponse.status);
-  if(!ratingsResponse.ok)throw new Error('Ratings request returned HTTP '+ratingsResponse.status);
-  const [players,ratings]=await Promise.all([playersResponse.json(),ratingsResponse.json()]);
+  for(const [label,response] of [['Players',playersResponse],['Ratings',ratingsResponse],['Countries',countriesResponse],['Careers',careersResponse],['Honours',honoursResponse]])if(!response.ok)throw new Error(label+' request returned HTTP '+response.status);
+  const [players,ratings,countries,careers,honours]=await Promise.all([playersResponse.json(),ratingsResponse.json(),countriesResponse.json(),careersResponse.json(),honoursResponse.json()]);
   const ratingMap=new Map(ratings.map(r=>[r.player_id,r]));
-  playerDatabase=players.map(p=>({id:p.id,name:p.display_name||p.full_name,pos:p.primary_position,group:positionGroup(p.primary_position),rating:ratingMap.get(p.id)||null}));
+  countryDatabase=countries;careerDatabase=careers;honourDatabase=honours;
+  playerDatabase=players.map(p=>({...p,id:p.id,name:p.display_name||p.full_name,pos:p.primary_position,group:positionGroup(p.primary_position),rating:ratingMap.get(p.id)||null}));
   renderLibrary();
   $('status').textContent='Connected to Supabase. '+playerDatabase.length+' player profiles and '+ratings.length+' ratings loaded.';
  }catch(error){
@@ -137,8 +147,9 @@ const pitch=document.getElementById('pitch'), $=id=>document.getElementById(id);
 function renderLibrary(){
  const query=$('playerSearch').value.trim().toLowerCase(), group=$('positionFilter').value;
  const matches=playerDatabase.filter(p=>(group==='ALL'||p.group===group)&&(!query||(p.name+' '+p.pos).toLowerCase().includes(query)));
- $('libraryList').innerHTML=matches.length?matches.map(p=>`<div class="library-row"><div><strong>${escapeHtml(p.name)}${p.rating?` <b class="rating-pill">${p.rating.overall_rating} OVR</b>`:' <b class="rating-pill">Unrated</b>'}</strong><span>${escapeHtml(p.pos)}</span></div><button data-player="${escapeHtml(p.name)}">Add</button></div>`).join(''):'<small class="muted">No matching players found.</small>';
- $('libraryList').querySelectorAll('button').forEach(b=>b.onclick=()=>addDatabasePlayer(b.dataset.player));
+ $('libraryList').innerHTML=matches.length?matches.map(p=>`<div class="library-row"><div><strong>${escapeHtml(p.name)}${p.rating?` <b class="rating-pill">${p.rating.overall_rating} OVR</b>`:' <b class="rating-pill">Unrated</b>'}</strong><span>${escapeHtml(p.pos)}</span></div><div class="row-actions"><button data-view="${escapeHtml(p.id)}">View</button><button data-player="${escapeHtml(p.name)}">Add</button></div></div>`).join(''):'<small class="muted">No matching players found.</small>';
+ $('libraryList').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>addDatabasePlayer(b.dataset.player));
+ $('libraryList').querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>openPlayerProfile(b.dataset.view));
 }
 function addDatabasePlayer(name){
  const player=playerDatabase.find(p=>p.name===name);if(!player)return;
@@ -163,6 +174,40 @@ function render(){
  $('playerName').value=squad[selected].name;$('playerPosition').value=squad[selected].pos;
  renderPlayerProfile();
 }
+
+function formatDate(value){if(!value)return 'Not recorded';const d=new Date(value+'T00:00:00');return Number.isNaN(d.getTime())?value:d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});}
+function openPlayerProfile(id){
+ const p=playerDatabase.find(x=>String(x.id)===String(id));if(!p)return;
+ const country=countryDatabase.find(x=>String(x.id)===String(p.country_id));
+ const careers=careerDatabase.filter(x=>String(x.player_id)===String(p.id));
+ const honours=honourDatabase.filter(x=>String(x.player_id)===String(p.id));
+ const r=p.rating;
+ const age=p.date_of_birth?Math.floor((Date.now()-new Date(p.date_of_birth+'T00:00:00').getTime())/31557600000):null;
+ $('profileTitle').textContent=p.name;
+ const careerHtml=careers.length?careers.map(x=>`<div class="career-row"><strong>${escapeHtml(x.club_name||'Club not recorded')}</strong><div class="muted">${x.start_year||'?'} – ${x.end_year||'Present'}${x.is_loan?' · Loan':''}</div><div>${[x.appearances!=null?x.appearances+' apps':null,x.goals!=null?x.goals+' goals':null,x.assists!=null?x.assists+' assists':null].filter(Boolean).join(' · ')}</div>${x.competition_or_level?'<small class="muted">'+escapeHtml(x.competition_or_level)+'</small>':''}</div>`).join(''):'<small class="muted">No career history has been added yet.</small>';
+ const honoursHtml=honours.length?honours.map(x=>`<div class="honour-row"><strong>${escapeHtml(x.honour_name)}</strong><div class="muted">${escapeHtml([x.season_or_year,x.awarding_body].filter(Boolean).join(' · '))}</div></div>`).join(''):'<small class="muted">No honours have been added yet.</small>';
+ const attrs=r?[['Pace',r.pace],['Shooting',r.shooting],['Passing',r.passing],['Dribbling',r.dribbling],['Defending',r.defending],['Physical',r.physical],['Goalkeeping',r.goalkeeping],['Aerial',r.aerial],['Composure',r.composure],['Work rate',r.work_rate]].map(([n,v])=>`<div class="attribute-item"><div class="attribute-label"><span>${n}</span><b>${v}</b></div><div class="attribute-track"><div class="attribute-fill" style="width:${Math.max(0,Math.min(100,Number(v)||0))}%"></div></div></div>`).join(''):'<small class="muted">No attribute ratings recorded.</small>';
+ $('fullProfile').innerHTML=`
+  <div class="profile-section"><div class="profile-top"><div><h3 style="margin:0 0 5px">${escapeHtml(p.name)}</h3><span class="muted">${escapeHtml(p.playing_era||'Era not recorded')}</span></div>${r?'<span class="rating-pill">'+r.overall_rating+' OVR</span>':'<span class="rating-pill">Unrated</span>'}</div>
+   <div class="profile-meta" style="margin-top:12px">
+    <div><small>Nationality</small><strong>${escapeHtml((country?.flag_emoji?country.flag_emoji+' ':'')+(country?.name||'Not recorded'))}</strong></div>
+    <div><small>Date of birth</small><strong>${formatDate(p.date_of_birth)}${age!==null?' · '+age+' years old':''}</strong></div>
+    <div><small>Position</small><strong>${escapeHtml(p.primary_position||'Not recorded')}${p.secondary_positions?.length?' · '+escapeHtml(p.secondary_positions.join(', ')):''}</strong></div>
+    <div><small>Preferred foot</small><strong>${escapeHtml(p.preferred_foot||'Not recorded')}</strong></div>
+   </div>${p.biography?'<p style="line-height:1.5">'+escapeHtml(p.biography)+'</p>':''}
+  </div>
+  <div class="profile-section"><strong>Attributes</strong><div class="attribute-grid" style="margin-top:9px">${attrs}</div>${r?.rating_basis?'<small class="muted">Rating basis: '+escapeHtml(r.rating_basis)+'</small>':''}</div>
+  <div class="profile-section"><strong>Career history</strong>${careerHtml}</div>
+  <div class="profile-section"><strong>Honours</strong>${honoursHtml}</div>
+  ${p.data_source?'<div class="profile-section"><small class="muted">Data source: '+escapeHtml(p.data_source)+(p.source_url?' · <a href="'+escapeHtml(p.source_url)+'" target="_blank" rel="noopener" style="color:var(--accent)">Source link</a>':'')+'</small></div>':''}
+ `;
+ $('profileOverlay').style.display='block';document.body.style.overflow='hidden';
+}
+function closePlayerProfile(){$('profileOverlay').style.display='none';document.body.style.overflow='';}
+$('closeProfile').onclick=closePlayerProfile;
+$('profileOverlay').addEventListener('click',e=>{if(e.target===$('profileOverlay'))closePlayerProfile();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlayerProfile();});
+
 function renderPlayerProfile(){
  const slot=squad[selected],player=playerDatabase.find(p=>p.id===slot.playerId)||playerDatabase.find(p=>p.name===slot.name);
  const r=player?.rating;
