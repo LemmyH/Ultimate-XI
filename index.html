@@ -61,6 +61,7 @@ button:active{transform:scale(.98)}
 </section>
 <aside class="panel controls">
   <div class="field"><label for="teamName">Team name</label><input id="teamName" value="My Ultimate XI" maxlength="40"></div>
+  <div class="field"><label>Saved teams <span id="saveCount" class="muted">0 / 10</span></label><div id="savedTeams" class="player-list"><small class="muted">No saved teams yet.</small></div><small class="muted">Save up to 10 teams on this device. Teams are not synced between devices yet.</small></div>
   <div class="field"><label for="captain">Captain</label><select id="captain"></select></div>
   <div class="field"><label for="selected">Selected player</label><select id="selected"></select></div>
   <div class="field"><label for="playerName">Player name</label><input id="playerName" maxlength="40"></div>
@@ -197,10 +198,60 @@ $('apply').onclick=()=>{
 $('finishCustom').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';$('status').textContent='Custom formation saved for this team.'};
 $('formation').onchange=()=>{if($('formation').value!=='Custom'){customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none'}};
 $('reset').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
+let savedTeams=[];
+function readSavedTeams(){
+ try{
+  const stored=JSON.parse(localStorage.getItem('ultimateXI_teams')||'null');
+  if(Array.isArray(stored)){savedTeams=stored.slice(0,10);return;}
+  const legacy=JSON.parse(localStorage.getItem('ultimateXI_team')||'null');
+  if(legacy && Array.isArray(legacy.players)){
+   savedTeams=[{id:'legacy-'+Date.now(),teamName:legacy.teamName||'My Ultimate XI',formation:legacy.formation||'4-3-3',captain:legacy.captain||legacy.players[9]?.name,players:legacy.players}];
+   localStorage.setItem('ultimateXI_teams',JSON.stringify(savedTeams));
+  }
+ }catch(e){savedTeams=[];}
+}
+function persistSavedTeams(){
+ try{localStorage.setItem('ultimateXI_teams',JSON.stringify(savedTeams));return true;}
+ catch(e){$('status').textContent='Could not save on this browser. Check available storage.';return false;}
+}
+function renderSavedTeams(){
+ $('saveCount').textContent=savedTeams.length+' / 10';
+ $('savedTeams').innerHTML=savedTeams.length?savedTeams.map((t,i)=>`<div class="player-row"><div><strong>${i+1}. ${escapeHtml(t.teamName||'Untitled team')}</strong><br><span>${escapeHtml(t.formation||'Custom formation')}</span></div><div class="actions"><button data-load="${i}">Load</button><button data-rename="${i}">Rename</button><button data-delete="${i}">Delete</button></div></div>`).join(''):'<small class="muted">No saved teams yet.</small>';
+ $('savedTeams').querySelectorAll('[data-load]').forEach(b=>b.onclick=()=>loadTeam(+b.dataset.load));
+ $('savedTeams').querySelectorAll('[data-rename]').forEach(b=>b.onclick=()=>renameTeam(+b.dataset.rename));
+ $('savedTeams').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteTeam(+b.dataset.delete));
+}
+function loadTeam(i){
+ const t=savedTeams[i];if(!t)return;
+ squad=structuredClone(t.players);captain=Math.max(0,squad.findIndex(p=>p.name===t.captain));selected=0;
+ $('teamName').value=t.teamName||'My Ultimate XI';$('formation').value=t.formation||'Custom';
+ customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';
+ render();$('status').textContent='Loaded '+t.teamName+'.';
+}
+function renameTeam(i){
+ const t=savedTeams[i];if(!t)return;
+ const name=prompt('Enter a new team name:',t.teamName||'');if(name===null)return;
+ const clean=name.trim();if(!clean){$('status').textContent='Team name cannot be empty.';return;}
+ t.teamName=clean.slice(0,40);if(persistSavedTeams()){renderSavedTeams();$('status').textContent='Team renamed.';}
+}
+function deleteTeam(i){
+ const t=savedTeams[i];if(!t)return;
+ if(!confirm('Delete "'+(t.teamName||'Untitled team')+'"? This cannot be undone.'))return;
+ savedTeams.splice(i,1);if(persistSavedTeams()){renderSavedTeams();$('status').textContent='Saved team deleted.';}
+}
 $('save').onclick=()=>{
- const data={teamName:$('teamName').value,formation:$('formation').value,captain:squad[captain].name,players:squad};
- try{localStorage.setItem('ultimateXI_team',JSON.stringify(data));$('status').textContent='Team saved on this device.';}catch(e){$('status').textContent='Could not save on this browser.';}
+ const name=$('teamName').value.trim()||'My Ultimate XI';
+ const data={id:'team-'+Date.now(),teamName:name.slice(0,40),formation:$('formation').value,captain:squad[captain].name,players:structuredClone(squad)};
+ const existing=savedTeams.findIndex(t=>(t.teamName||'').toLowerCase()===data.teamName.toLowerCase());
+ if(existing>=0){
+  if(!confirm('A team with this name already exists. Update it?'))return;
+  data.id=savedTeams[existing].id;savedTeams[existing]=data;
+ }else{
+  if(savedTeams.length>=10){$('status').textContent='You have reached the 10-team limit. Delete a saved team before adding another.';return;}
+  savedTeams.push(data);
+ }
+ if(persistSavedTeams()){renderSavedTeams();$('status').textContent=data.teamName+' saved on this device ('+savedTeams.length+'/10).';}
 };
-render();renderLibrary();
+readSavedTeams();render();renderLibrary();renderSavedTeams();
 </script>
 </body></html>
