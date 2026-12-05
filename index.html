@@ -49,12 +49,12 @@ button:active{transform:scale(.98)}
     </select>
     <button id="apply">Apply formation</button>
   </div>
-  <div class="pitch" id="pitch" aria-label="Football pitch. Drag player markers to change positions.">
+  <div class="pitch" id="pitch" aria-label="Football pitch. Drag players onto another position slot to swap them.">
     <div class="line outer"></div><div class="line half"></div><div class="line circle"></div>
     <div class="line box-top"></div><div class="line box-bottom"></div>
     <div class="line goal-top"></div><div class="line goal-bottom"></div>
   </div>
-  <p class="field-note">Drag the player markers with your finger or mouse. Drop them anywhere on the pitch. Select a player in the squad list to edit their details.</p>
+  <p class="field-note">Each position is a fixed slot in the formation. Drag a player onto another player to swap them; players can occupy any position, regardless of their usual role. Change a slot label from the selected player controls.</p>
 </section>
 <aside class="panel controls">
   <div class="field"><label for="teamName">Team name</label><input id="teamName" value="My Ultimate XI" maxlength="40"></div>
@@ -127,17 +127,17 @@ function endDrag(e){
   let target=-1,best=Infinity;
   squad.forEach((p,i)=>{
    if(i===dragIndex)return;
-   const dx=p.x-squad[dragIndex].x,dy=p.y-squad[dragIndex].y;
-   const distance=Math.hypot(dx,dy);
+   const distance=Math.hypot(p.x-squad[dragIndex].x,p.y-squad[dragIndex].y);
    if(distance<best){best=distance;target=i;}
   });
-  if(target!==-1 && best<8){
-   const destination={x:squad[target].x,y:squad[target].y};
-   squad[target].x=from.x;squad[target].y=from.y;
-   squad[dragIndex].x=destination.x;squad[dragIndex].y=destination.y;
-   $('status').textContent=squad[dragIndex].name+' and '+squad[target].name+' swapped positions.';
+  squad[dragIndex].x=from.x;squad[dragIndex].y=from.y;
+  if(target!==-1 && best<12){
+   const movedName=squad[dragIndex].name;
+   squad[dragIndex].name=squad[target].name;
+   squad[target].name=movedName;
+   $('status').textContent=squad[dragIndex].name+' and '+squad[target].name+' swapped slots.';
   }else{
-   $('status').textContent='Position updated.';
+   $('status').textContent='Drop onto another player to swap slots. The formation positions stay fixed.';
   }
  }else{
   $('status').textContent='Player selected.';
@@ -151,7 +151,7 @@ $('captainBtn').onclick=()=>{captain=selected;render();$('status').textContent=s
 $('addPlayer').onclick=()=>{squad[selected].name=$('playerName').value.trim()||squad[selected].name;squad[selected].pos=$('playerPosition').value;render();$('status').textContent='Player details updated.'};
 $('apply').onclick=()=>{
  const key=$('formation').value;if(key==='Custom'){ $('status').textContent='Custom formation selected. Drag the markers to shape it.';return;}
- layouts[key].forEach((xy,i)=>{squad[i].x=xy[0];squad[i].y=xy[1]});render();$('status').textContent=key+' formation applied. You can now move every player.';
+ layouts[key].forEach((xy,i)=>{squad[i].x=xy[0];squad[i].y=xy[1]});render();$('status').textContent=key+' formation applied. Position slots are fixed; drag players onto each other to swap.';
 };
 $('reset').onclick=()=>{squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
 $('save').onclick=()=>{
