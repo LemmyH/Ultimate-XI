@@ -19,6 +19,7 @@ button:active{transform:scale(.98)}
 .pitch{position:relative;width:100%;aspect-ratio: .72;background:linear-gradient(90deg,#173f30,#1d513b 50%,#173f30);border:2px solid #b7d0bd;border-radius:10px;overflow:hidden;touch-action:none;user-select:none}
 .pitch:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 9.8%,rgba(255,255,255,.035) 9.8% 19.6%)}
 .line{position:absolute;border:1px solid rgba(255,255,255,.72);pointer-events:none}
+.custom-grid{display:none;position:absolute;inset:0;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(7,1fr);pointer-events:none;z-index:1}.custom-grid span{border:1px dashed rgba(225,255,235,.28);background:rgba(8,30,20,.08)}.pitch.custom-mode .custom-grid{display:grid}
 .outer{inset:3%}.half{left:3%;right:3%;top:50%;border-width:1px 0 0}.circle{width:29%;aspect-ratio:1;border-radius:50%;left:35.5%;top:calc(50% - 14.5%)}.box-top{width:56%;height:15%;left:22%;top:3%;border-top:0}.box-bottom{width:56%;height:15%;left:22%;bottom:3%;border-bottom:0}.goal-top{width:22%;height:4%;left:39%;top:3%;border-top:0}.goal-bottom{width:22%;height:4%;left:39%;bottom:3%;border-bottom:0}
 .player{position:absolute;transform:translate(-50%,-50%);width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;touch-action:none;cursor:grab;z-index:3}
 .player.dragging{z-index:8;cursor:grabbing;transform:translate(-50%,-50%) scale(1.08)}
@@ -51,11 +52,12 @@ button:active{transform:scale(.98)}
     <button id="apply">Apply formation</button><button id="finishCustom" style="display:none">Finish custom layout</button>
   </div>
   <div class="pitch" id="pitch" aria-label="Football pitch. Drag players onto another position slot to swap them.">
+    <div class="custom-grid" id="customGrid" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <div class="line outer"></div><div class="line half"></div><div class="line circle"></div>
     <div class="line box-top"></div><div class="line box-bottom"></div>
     <div class="line goal-top"></div><div class="line goal-bottom"></div>
   </div>
-  <p class="field-note">In standard formations, drag a player onto another player to swap slots. Choose Custom and press Apply formation to move the 11 slots freely; press Finish custom layout when you are done.</p>
+  <p class="field-note">In standard formations, drag a player onto another player to swap slots. Choose Custom and press Apply formation to show a 5-by-7 grid. Drag each player into a box; occupied boxes swap players. Press Finish custom layout when you are done.</p>
 </section>
 <aside class="panel controls">
   <div class="field"><label for="teamName">Team name</label><input id="teamName" value="My Ultimate XI" maxlength="40"></div>
@@ -145,7 +147,16 @@ function moveDrag(e){
 }
 function endDrag(e){
  if(dragIndex!==null && moved && customEditing){
-  $('status').textContent='Custom slot position updated. Move the other slots, then finish the layout.';
+  const cols=[10,30,50,70,90], rows=[7.14,21.43,35.71,50,64.29,78.57,92.86];
+  const p=squad[dragIndex];
+  const x=cols.reduce((a,b)=>Math.abs(b-p.x)<Math.abs(a-p.x)?b:a,cols[0]);
+  const y=rows.reduce((a,b)=>Math.abs(b-p.y)<Math.abs(a-p.y)?b:a,rows[0]);
+  let target=-1,best=Infinity;
+  squad.forEach((other,i)=>{if(i===dragIndex)return;const d=Math.hypot(other.x-x,other.y-y);if(d<best){best=d;target=i;}});
+  if(target!==-1 && best<8){
+   const old={x:squad[target].x,y:squad[target].y};squad[target].x=dragStart.x;squad[target].y=dragStart.y;p.x=old.x;p.y=old.y;
+   $('status').textContent='Swapped the two custom formation boxes.';
+  }else{p.x=x;p.y=y;$('status').textContent='Player snapped into a custom formation box.';}
  }else if(dragIndex!==null && moved){
   const from=dragStart;
   let target=-1,best=Infinity;
@@ -176,16 +187,16 @@ $('addPlayer').onclick=()=>{squad[selected].name=$('playerName').value.trim()||s
 $('apply').onclick=()=>{
  const key=$('formation').value;
  if(key==='Custom'){
-  customEditing=true;$('finishCustom').style.display='inline-block';
-  $('status').textContent='Custom layout mode: drag each player marker anywhere on the pitch. Position labels stay attached to their slots.';
+  customEditing=true;pitch.classList.add('custom-mode');$('finishCustom').style.display='inline-block';
+  $('status').textContent='Custom layout: drag players into one of the 35 boxes. Occupied boxes swap players.';
   return;
  }
  customEditing=false;$('finishCustom').style.display='none';
  layouts[key].xy.forEach((xy,i)=>{squad[i].x=xy[0];squad[i].y=xy[1];squad[i].pos=layouts[key].pos[i]});render();$('status').textContent=key+' formation applied with its correct position labels.';
 };
-$('finishCustom').onclick=()=>{customEditing=false;$('finishCustom').style.display='none';$('status').textContent='Custom formation saved for this team. Drag players onto each other to swap slots.'};
-$('formation').onchange=()=>{if($('formation').value!=='Custom'){customEditing=false;$('finishCustom').style.display='none'}};
-$('reset').onclick=()=>{customEditing=false;$('finishCustom').style.display='none';squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
+$('finishCustom').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';$('status').textContent='Custom formation saved for this team.'};
+$('formation').onchange=()=>{if($('formation').value!=='Custom'){customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none'}};
+$('reset').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
 $('save').onclick=()=>{
  const data={teamName:$('teamName').value,formation:$('formation').value,captain:squad[captain].name,players:squad};
  try{localStorage.setItem('ultimateXI_team',JSON.stringify(data));$('status').textContent='Team saved on this device.';}catch(e){$('status').textContent='Could not save on this browser.';}
