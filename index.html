@@ -68,7 +68,7 @@ button:active{transform:scale(.98)}
   <div class="field"><label for="playerPosition">Position label</label><select id="playerPosition">
     <option>GK</option><option>RB</option><option>RCB</option><option>CB</option><option>LCB</option><option>LB</option><option>RWB</option><option>LWB</option><option>CDM</option><option>LDM</option><option>RDM</option><option>CM</option><option>LCM</option><option>RCM</option><option>CAM</option><option>RM</option><option>LM</option><option>RW</option><option>LW</option><option>CF</option><option>ST</option>
   </select></div>
-  <div class="field"><label for="playerSearch">Player database · starter selection</label><div class="library-tools"><input id="playerSearch" placeholder="Search footballers..." autocomplete="off"><select id="positionFilter" aria-label="Filter by position"><option value="ALL">All positions</option><option>GK</option><option>DEF</option><option>MID</option><option>FWD</option></select></div><div class="library-list" id="libraryList"></div><small class="muted">Choose a player to replace the selected team slot. This is an initial sample database, not the full player catalogue.</small></div>
+  <div class="field"><label for="playerSearch">Player database · starter selection</label><div class="library-tools"><input id="playerSearch" placeholder="Search footballers..." autocomplete="off"><select id="positionFilter" aria-label="Filter by position"><option value="ALL">All positions</option><option>GK</option><option>DEF</option><option>MID</option><option>FWD</option></select></div><div class="library-list" id="libraryList"></div><small class="muted">Players are loaded live from the Ultimate XI Supabase database. Choose one to replace the selected team slot.</small></div>
   <div class="field"><label>Squad (11 players)</label><div class="player-list" id="playerList"></div></div>
   <div class="actions"><button id="addPlayer">Edit selected</button><button id="captainBtn">Make captain</button></div>
   <div class="status" id="status" role="status">Ready. Changes are held in this prototype until saved.</div>
@@ -98,12 +98,33 @@ const layouts={
  "5-3-2":{xy:[[50,91],[10,73],[30,73],[50,75],[70,73],[90,73],[28,42],[50,51],[72,42],[38,15],[62,15]],pos:["GK","LWB","LCB","CB","RCB","RWB","LCM","CM","RCM","ST","ST"]},
  "4-1-2-3":{xy:[[50,91],[15,73],[38,73],[62,73],[85,73],[50,63],[32,45],[68,45],[18,16],[50,10],[82,16]],pos:["GK","LB","LCB","RCB","RB","CDM","LCM","RCM","LW","ST","RW"]}
 };
-const playerDatabase=[
- {name:"Alisson Becker",pos:"GK",group:"GK"},{name:"Gianluigi Buffon",pos:"GK",group:"GK"},{name:"Iker Casillas",pos:"GK",group:"GK"},{name:"Manuel Neuer",pos:"GK",group:"GK"},{name:"Peter Schmeichel",pos:"GK",group:"GK"},{name:"Thibaut Courtois",pos:"GK",group:"GK"},
- {name:"Paolo Maldini",pos:"CB / LB",group:"DEF"},{name:"Franco Baresi",pos:"CB",group:"DEF"},{name:"Virgil van Dijk",pos:"CB",group:"DEF"},{name:"Sergio Ramos",pos:"CB",group:"DEF"},{name:"Rio Ferdinand",pos:"CB",group:"DEF"},{name:"John Terry",pos:"CB",group:"DEF"},{name:"Roberto Carlos",pos:"LB",group:"DEF"},{name:"Ashley Cole",pos:"LB",group:"DEF"},{name:"Cafu",pos:"RB",group:"DEF"},{name:"Dani Alves",pos:"RB",group:"DEF"},{name:"Achraf Hakimi",pos:"RB",group:"DEF"},{name:"Marcelo",pos:"LB",group:"DEF"},
- {name:"Zinedine Zidane",pos:"CM / CAM",group:"MID"},{name:"Xavi",pos:"CM",group:"MID"},{name:"Andrés Iniesta",pos:"CM",group:"MID"},{name:"Luka Modrić",pos:"CM",group:"MID"},{name:"Kevin De Bruyne",pos:"CM / CAM",group:"MID"},{name:"Andrea Pirlo",pos:"CM / DM",group:"MID"},{name:"Sergio Busquets",pos:"DM",group:"MID"},{name:"Steven Gerrard",pos:"CM",group:"MID"},{name:"Frank Lampard",pos:"CM",group:"MID"},{name:"Patrick Vieira",pos:"DM / CM",group:"MID"},{name:"Claude Makélélé",pos:"DM",group:"MID"},{name:"Ronaldinho",pos:"LW / CAM",group:"MID"},{name:"Kaká",pos:"CAM",group:"MID"},{name:"Jude Bellingham",pos:"CM / CAM",group:"MID"},{name:"Rodri",pos:"DM",group:"MID"},
- {name:"Lionel Messi",pos:"RW / CF",group:"FWD"},{name:"Cristiano Ronaldo",pos:"LW / ST",group:"FWD"},{name:"Pelé",pos:"CF / ST",group:"FWD"},{name:"Diego Maradona",pos:"CAM / CF",group:"FWD"},{name:"Ronaldo Nazário",pos:"ST",group:"FWD"},{name:"Thierry Henry",pos:"LW / ST",group:"FWD"},{name:"Kylian Mbappé",pos:"LW / ST",group:"FWD"},{name:"Erling Haaland",pos:"ST",group:"FWD"},{name:"Mohamed Salah",pos:"RW",group:"FWD"},{name:"Neymar",pos:"LW / CAM",group:"FWD"},{name:"Luis Suárez",pos:"ST",group:"FWD"},{name:"Wayne Rooney",pos:"ST / CF",group:"FWD"},{name:"Robert Lewandowski",pos:"ST",group:"FWD"},{name:"George Best",pos:"RW / LW",group:"FWD"},{name:"Eusébio",pos:"ST",group:"FWD"}
-];
+const SUPABASE_URL="https://fetwyxqvyopvrnmfiuoz.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_bBoGbQ2oai2v4tXpaJ05uA_vDSTCVCC";
+let playerDatabase=[];
+function positionGroup(position){
+ const p=String(position||"").toUpperCase();
+ if(p==="GK")return "GK";
+ if(["RB","RWB","RCB","CB","LCB","LB","LWB"].includes(p))return "DEF";
+ if(["CDM","DM","RDM","LDM","RCM","CM","LCM","RM","LM","CAM"].includes(p))return "MID";
+ return "FWD";
+}
+async function loadPlayerDatabase(){
+ $('libraryList').innerHTML='<small class="muted">Loading players from Ultimate XI database…</small>';
+ try{
+  const response=await fetch(SUPABASE_URL+'/rest/v1/players?select=id,full_name,display_name,primary_position,secondary_positions&order=display_name.asc',{
+   headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+SUPABASE_PUBLISHABLE_KEY}
+  });
+  if(!response.ok)throw new Error('Supabase returned HTTP '+response.status);
+  const rows=await response.json();
+  playerDatabase=rows.map(p=>({id:p.id,name:p.display_name||p.full_name,pos:p.primary_position,group:positionGroup(p.primary_position)}));
+  renderLibrary();
+  $('status').textContent='Connected to Supabase. '+playerDatabase.length+' player profiles loaded.';
+ }catch(error){
+  playerDatabase=[];
+  renderLibrary();
+  $('status').textContent='Could not load player database: '+error.message+'. Check the Supabase read policies and project key.';
+ }
+}
 let squad=structuredClone(initial), selected=0, captain=9, dragIndex=null, dragStart=null, moved=false, customEditing=false;
 const pitch=document.getElementById('pitch'), $=id=>document.getElementById(id);
 function renderLibrary(){
