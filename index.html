@@ -41,7 +41,7 @@ button:active{transform:scale(.98)}
 <main>
 <header>
   <div><h1>ULTIMATE XI</h1><small>Interactive team builder · Prototype</small></div>
-  <div class="actions"><button id="save" class="primary">Save team</button><button id="reset">Reset positions</button></div>
+  <div class="actions"><button id="newTeam">New team</button><button id="save" class="primary">Save team</button><button id="reset">Reset positions</button></div>
 </header>
 <div class="layout">
 <section class="panel">
@@ -197,6 +197,15 @@ $('apply').onclick=()=>{
 };
 $('finishCustom').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';$('status').textContent='Custom formation saved for this team.'};
 $('formation').onchange=()=>{if($('formation').value!=='Custom'){customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none'}};
+$('newTeam').onclick=()=>{
+ if(!confirm('Start a new team? Any unsaved changes to the current team will be lost.'))return;
+ const layout=layouts['4-3-3'];
+ squad=layout.xy.map((xy,i)=>({name:'Empty slot '+(i+1),pos:layout.pos[i],x:xy[0],y:xy[1]}));
+ selected=0;captain=0;customEditing=false;
+ pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';
+ $('formation').value='4-3-3';$('teamName').value='New Team';
+ render();$('status').textContent='New blank team created. Add players from the player database or edit each slot.';
+};
 $('reset').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
 let savedTeams=[];
 function readSavedTeams(){
