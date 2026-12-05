@@ -22,6 +22,7 @@ button:active{transform:scale(.98)}
 .outer{inset:3%}.half{left:3%;right:3%;top:50%;border-width:1px 0 0}.circle{width:29%;aspect-ratio:1;border-radius:50%;left:35.5%;top:calc(50% - 14.5%)}.box-top{width:56%;height:15%;left:22%;top:3%;border-top:0}.box-bottom{width:56%;height:15%;left:22%;bottom:3%;border-bottom:0}.goal-top{width:22%;height:4%;left:39%;top:3%;border-top:0}.goal-bottom{width:22%;height:4%;left:39%;bottom:3%;border-bottom:0}
 .player{position:absolute;transform:translate(-50%,-50%);width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;touch-action:none;cursor:grab;z-index:3}
 .player.dragging{z-index:8;cursor:grabbing;transform:translate(-50%,-50%) scale(1.08)}
+.position{font-size:9px;line-height:1;background:#0d1712e8;color:#b7f36b;padding:2px 5px;border-radius:4px;font-weight:800;letter-spacing:.04em}
 .shirt{width:31px;height:31px;border-radius:50%;display:grid;place-items:center;background:#e8f1e9;color:#152019;border:2px solid #132019;font-weight:800;box-shadow:0 2px 8px #0008}
 .player.captain .shirt{background:var(--accent);outline:2px solid #fff;outline-offset:2px}
 .name{font-size:10px;line-height:1.1;text-align:center;background:#0d1712d9;padding:2px 4px;border-radius:4px;max-width:74px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -99,7 +100,7 @@ function render(){
  pitch.querySelectorAll('.player').forEach(e=>e.remove());
  squad.forEach((p,i)=>{
   const el=document.createElement('div');el.className='player'+(i===captain?' captain':'');el.style.left=p.x+'%';el.style.top=p.y+'%';el.dataset.i=i;
-  el.innerHTML=`<div class="shirt">${i+1}</div><div class="name">${escapeHtml(p.name)}</div>${i===captain?'<div class="captain-mark">★ CAPTAIN</div>':''}`;
+  el.innerHTML=`<div class="position">${escapeHtml(p.pos)}</div><div class="shirt">${i+1}</div><div class="name">${escapeHtml(p.name)}</div>${i===captain?'<div class="captain-mark">★ CAPTAIN</div>':''}`;
   el.addEventListener('pointerdown',startDrag);pitch.appendChild(el);
  });
  $('captain').innerHTML=squad.map((p,i)=>`<option value="${i}" ${i===captain?'selected':''}>${escapeHtml(p.name)}</option>`).join('');
