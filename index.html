@@ -157,6 +157,7 @@ button:active{transform:scale(.98)}
  <div class="field" style="margin-top:12px"><label>League members</label><div id="leagueMembers" class="player-list"><small class="muted">Choose Members on a league to see who has joined.</small></div></div>
  <div class="field" style="margin-top:12px"><label>Submit a team</label><div class="layout" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><select id="submissionLeague"><option value="">Choose a league…</option></select><select id="submissionTeam"><option value="">Choose a saved team…</option></select></div><button id="submitLeagueTeam" type="button">Submit team to league</button><div id="submissionStatus" class="status" role="status">Choose a league and one of your saved teams.</div></div>
  <div class="field" style="margin-top:12px"><label>League submissions</label><div id="leagueSubmissions" class="player-list"><small class="muted">Choose a league to view submitted teams.</small></div></div>
+ <div class="field" style="margin-top:12px"><label>League table</label><div id="leagueTable" class="player-list"><small class="muted">Choose a league to view the table.</small></div><small class="muted">Pre-season table: everyone starts on zero points. Results will update the table once fixtures are introduced.</small></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -801,6 +802,8 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
   try{
    const rows=await leagueRequest('private_league_submissions?select=user_id,team_snapshot,submitted_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=submitted_at.asc');
    host.innerHTML=rows.length?rows.map((row,index)=>{const team=row.team_snapshot||{};return '<div class="library-row"><div><strong>'+escapeHtml(team.team_name||'Submitted team')+'</strong><span>Manager '+(index+1)+' · '+escapeHtml(team.formation||'Formation not set')+' · Captain: '+escapeHtml(team.captain||'Not set')+'</span><span>'+((team.players||[]).length)+' players · Submitted '+new Date(row.submitted_at).toLocaleString()+'</span></div></div>';}).join(''):'<small class="muted">No teams have been submitted to this league yet.</small>';
+   const table=document.getElementById('leagueTable');
+   table.innerHTML=rows.length?'<div class="library-row"><strong style="width:32px">Pos</strong><strong style="flex:1">Manager / Team</strong><strong>Pts</strong></div>'+rows.map((row,index)=>{const team=row.team_snapshot||{};return '<div class="library-row"><strong style="width:32px">'+(index+1)+'</strong><div style="flex:1"><strong>Manager '+(index+1)+'</strong><span>'+escapeHtml(team.team_name||'Submitted team')+'</span></div><strong>0</strong></div>';}).join(''):'<small class="muted">No submitted teams yet. The table will appear when members submit their teams.</small>';
   }catch(error){host.innerHTML='<small class="muted">Could not load submissions: '+escapeHtml(error.message)+'</small>';}
  }
  document.getElementById('submissionLeague').addEventListener('change',event=>loadLeagueSubmissions(event.target.value));
