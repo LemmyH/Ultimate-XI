@@ -79,6 +79,13 @@ button:active{transform:scale(.98)}
     <div class="attribute-grid" id="adminRatingFields"></div>
     <div class="actions" style="margin-top:12px"><button id="adminNewPlayer">Clear / new player</button><button id="adminSavePlayer" class="primary">Save player</button></div>
     <small class="muted">New records are saved as inactive until reviewed and activated. Saving an existing player updates their profile and ratings.</small>
+    <div class="profile-section" id="bulkImportSection">
+      <h3 style="margin:0 0 6px">Bulk player importer</h3>
+      <p class="muted" style="font-size:12px;margin:0 0 8px">Import multiple player profiles and ratings together. Countries are created automatically. Existing players are skipped to protect edits. New players remain inactive.</p>
+      <div class="field"><label for="bulkPlayerJson">Player batch JSON</label><textarea id="bulkPlayerJson" rows="8" spellcheck="false" style="width:100%;background:#101714;color:#f4f7f5;border:1px solid var(--line);border-radius:9px;padding:10px;font:12px ui-monospace,monospace" placeholder='Paste a JSON array of player records here…'></textarea></div>
+      <div class="actions"><button id="bulkImportButton" class="primary">Import player batch</button><button id="bulkClearButton">Clear batch</button></div>
+      <div id="bulkImportStatus" class="status" role="status">Waiting for a batch.</div>
+    </div>
   </div>
 </section>
 <div class="layout">
@@ -263,6 +270,53 @@ async function saveAdminPlayer(){
 document.getElementById('adminPlayerSelect').onchange=e=>{if(e.target.value)loadAdminPlayer(e.target.value);else clearAdminPlayerForm();};
 document.getElementById('adminNewPlayer').onclick=clearAdminPlayerForm;
 document.getElementById('adminSavePlayer').onclick=saveAdminPlayer;
+
+async function importPlayerBatch(){
+ const status=document.getElementById('bulkImportStatus');
+ if(!adminSession){status.textContent='Sign in as an administrator first.';return;}
+ let batch;
+ try{batch=JSON.parse(document.getElementById('bulkPlayerJson').value);}
+ catch(e){status.textContent='Invalid JSON: '+e.message;return;}
+ if(!Array.isArray(batch)||!batch.length){status.textContent='Paste a non-empty JSON array of player records.';return;}
+ if(batch.length>100){status.textContent='Please import no more than 100 players per batch.';return;}
+ const validPositions=['GK','RB','RWB','RCB','CB','LCB','LB','LWB','CDM','DM','RDM','LDM','RCM','CM','LCM','RM','LM','CAM','RW','LW','CF','ST'];
+ const ratingKeys=['pace','shooting','passing','dribbling','defending','physical','goalkeeping','aerial','composure','work_rate'];
+ for(let i=0;i<batch.length;i++){
+  const p=batch[i],label='Record '+(i+1);
+  if(!p||typeof p!=='object'||!String(p.full_name||'').trim()||!String(p.display_name||'').trim()){status.textContent=label+': full_name and display_name are required.';return;}
+  if(!validPositions.includes(p.primary_position)){status.textContent=label+': invalid primary_position.';return;}
+  if(!p.country||!String(p.country).trim()){status.textContent=label+': country is required.';return;}
+  if(!p.ratings||!Number.isInteger(p.ratings.overall_rating)||p.ratings.overall_rating<1||p.ratings.overall_rating>100||ratingKeys.some(k=>!Number.isInteger(p.ratings[k])||p.ratings[k]<1||p.ratings[k]>100)){status.textContent=label+': overall_rating and all ten attributes must be whole numbers from 1 to 100.';return;}
+ }
+ const headers={apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+adminSession.access_token,'Content-Type':'application/json',Prefer:'return=representation'};
+ let added=0,skipped=0,failed=0;
+ for(let i=0;i<batch.length;i++){
+  const p=batch[i];status.textContent='Importing '+(i+1)+' of '+batch.length+': '+p.display_name+'…';
+  try{
+   let country=countryDatabase.find(c=>c.name.toLowerCase()===p.country.trim().toLowerCase());
+   if(!country){
+    const cr=await fetch(SUPABASE_URL+'/rest/v1/countries',{method:'POST',headers,body:JSON.stringify({name:p.country.trim(),iso2:null,flag_emoji:p.flag_emoji||null})});
+    if(!cr.ok)throw new Error('Country: '+(await cr.text()).slice(0,180));
+    country=(await cr.json())[0];if(country)countryDatabase.push(country);
+   }
+   if(!country)throw new Error('Could not resolve country');
+   const existing=playerDatabase.find(x=>(x.display_name||x.name).toLowerCase()===p.display_name.trim().toLowerCase());
+   if(existing){skipped++;continue;}
+   const payload={full_name:p.full_name.trim(),display_name:p.display_name.trim(),primary_position:p.primary_position,country_id:country.id,date_of_birth:p.date_of_birth||null,date_of_death:p.date_of_death||null,preferred_foot:p.preferred_foot||null,playing_era:p.playing_era||null,biography:p.biography||null,data_source:p.data_source||'Ultimate XI catalogue batch; ratings are in-house game judgements',is_active:false};
+   const pr=await fetch(SUPABASE_URL+'/rest/v1/players',{method:'POST',headers,body:JSON.stringify(payload)});
+   if(!pr.ok)throw new Error('Player: '+(await pr.text()).slice(0,180));
+   const player=(await pr.json())[0];if(!player?.id)throw new Error('Player was created but no ID was returned');
+   const ar=await fetch(SUPABASE_URL+'/rest/v1/player_attributes?on_conflict=player_id',{method:'POST',headers:{...headers,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({player_id:player.id,...p.ratings,rating_basis:p.rating_basis||'Peak ability',notes:p.rating_notes||'Provisional Ultimate XI game-balancing estimate.'})});
+   if(!ar.ok)throw new Error('Ratings: '+(await ar.text()).slice(0,180));
+   added++;
+  }catch(e){failed++;status.textContent='Issue with '+p.display_name+': '+e.message+' Continuing…';}
+ }
+ await loadPlayerDatabase();fillAdminCountryOptions();refreshAdminPlayerOptions();
+ status.textContent='Batch finished. Added '+added+', skipped existing '+skipped+', failed '+failed+'. New players are inactive.';
+}
+document.getElementById('bulkImportButton').onclick=importPlayerBatch;
+document.getElementById('bulkClearButton').onclick=()=>{document.getElementById('bulkPlayerJson').value='';document.getElementById('bulkImportStatus').textContent='Batch cleared.';};
+
 buildAdminRatingFields();
 function setAdminState(session,isAdmin,message){
  adminSession=session||null;
