@@ -798,15 +798,70 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
  }
  async function loadLeagueSubmissions(leagueId){
   const host=document.getElementById('leagueSubmissions');
-  if(!leagueId){host.innerHTML='<small class="muted">Choose a league to view submitted teams.</small>';return;}
+  const table=document.getElementById('leagueTable');
+  const fixturesHost=document.getElementById('leagueFixtures');
+  const fixtureStatus=document.getElementById('fixtureStatus');
+  const generateButton=document.getElementById('generateLeagueFixtures');
+  const simulateButton=document.getElementById('simulateLeagueRound');
+  if(!leagueId){
+   host.innerHTML='<small class="muted">Choose a league to view submitted teams.</small>';
+   table.innerHTML='<small class="muted">Choose a league to view the table.</small>';
+   fixturesHost.innerHTML='<small class="muted">Fixtures will appear here.</small>';
+   fixtureStatus.textContent='Select a league to manage fixtures.';
+   return;
+  }
   host.innerHTML='<small class="muted">Loading submissions…</small>';
+  table.innerHTML='<small class="muted">Loading table…</small>';
+  fixturesHost.innerHTML='<small class="muted">Loading fixtures…</small>';
   try{
-   const rows=await leagueRequest('private_league_submissions?select=user_id,team_snapshot,submitted_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=submitted_at.asc');
+   const [rows,fixtures]=await Promise.all([
+    leagueRequest('private_league_submissions?select=user_id,team_snapshot,submitted_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=submitted_at.asc'),
+    leagueRequest('private_league_fixtures?select=id,round_number,home_user_id,away_user_id,home_score,away_score,status,played_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=round_number.asc')
+   ]);
    host.innerHTML=rows.length?rows.map((row,index)=>{const team=row.team_snapshot||{};return '<div class="library-row"><div><strong>'+escapeHtml(team.team_name||'Submitted team')+'</strong><span>Manager '+(index+1)+' · '+escapeHtml(team.formation||'Formation not set')+' · Captain: '+escapeHtml(team.captain||'Not set')+'</span><span>'+((team.players||[]).length)+' players · Submitted '+new Date(row.submitted_at).toLocaleString()+'</span></div></div>';}).join(''):'<small class="muted">No teams have been submitted to this league yet.</small>';
-   const table=document.getElementById('leagueTable');
-   table.innerHTML=rows.length?'<div class="library-row"><strong style="width:32px">Pos</strong><strong style="flex:1">Manager / Team</strong><strong>Pts</strong></div>'+rows.map((row,index)=>{const team=row.team_snapshot||{};return '<div class="library-row"><strong style="width:32px">'+(index+1)+'</strong><div style="flex:1"><strong>Manager '+(index+1)+'</strong><span>'+escapeHtml(team.team_name||'Submitted team')+'</span></div><strong>0</strong></div>';}).join(''):'<small class="muted">No submitted teams yet. The table will appear when members submit their teams.</small>';
-  }catch(error){host.innerHTML='<small class="muted">Could not load submissions: '+escapeHtml(error.message)+'</small>';}
+   const managers={};
+   rows.forEach((row,index)=>{managers[row.user_id]={name:'Manager '+(index+1),team:(row.team_snapshot||{}).team_name||'Submitted team',played:0,wins:0,draws:0,losses:0,gf:0,ga:0,points:0};});
+   fixtures.filter(f=>f.status==='played').forEach(f=>{
+    const home=managers[f.home_user_id],away=managers[f.away_user_id];
+    if(!home||!away)return;
+    home.played++;away.played++;home.gf+=f.home_score;home.ga+=f.away_score;away.gf+=f.away_score;away.ga+=f.home_score;
+    if(f.home_score>f.away_score){home.wins++;home.points+=3;away.losses++;}
+    else if(f.home_score<f.away_score){away.wins++;away.points+=3;home.losses++;}
+    else{home.draws++;away.draws++;home.points++;away.points++;}
+   });
+   const standings=Object.values(managers).sort((a,b)=>b.points-a.points||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||a.name.localeCompare(b.name));
+   table.innerHTML=standings.length?'<div class="library-row"><strong style="width:28px">#</strong><strong style="flex:1">Manager / Team</strong><strong>P</strong><strong>GD</strong><strong>Pts</strong></div>'+standings.map((m,index)=>'<div class="library-row"><strong style="width:28px">'+(index+1)+'</strong><div style="flex:1"><strong>'+escapeHtml(m.name)+'</strong><span>'+escapeHtml(m.team)+'</span><span>'+m.wins+'W '+m.draws+'D '+m.losses+'L</span></div><span>'+m.played+'</span><span>'+(m.gf-m.ga>0?'+':'')+(m.gf-m.ga)+'</span><strong>'+m.points+'</strong></div>').join(''):'<small class="muted">No submitted teams yet.</small>';
+   fixturesHost.innerHTML=fixtures.length?fixtures.map(f=>{
+    const home=managers[f.home_user_id],away=managers[f.away_user_id];
+    const homeName=home?home.name:'Manager';const awayName=away?away.name:'Manager';
+    const score=f.status==='played'?'<strong>'+f.home_score+' - '+f.away_score+'</strong>':'<span class="muted">vs</span>';
+    return '<div class="library-row"><div><strong>Round '+f.round_number+'</strong><span>'+escapeHtml(homeName)+' ('+escapeHtml(home?home.team:'Team')+') '+score+' '+escapeHtml(awayName)+' ('+escapeHtml(away?away.team:'Team')+')</span><span>'+(f.status==='played'?'Played '+new Date(f.played_at).toLocaleString():'Scheduled')+'</span></div></div>';
+   }).join(''):'<small class="muted">No fixtures yet. The league owner can generate them once at least two members have submitted teams.</small>';
+   const membership=privateLeagueRows.find(row=>row.private_leagues&&row.private_leagues.id===leagueId);
+   const isOwner=membership&&membership.role==='owner';
+   generateButton.disabled=!isOwner||fixtures.length>0||rows.length<2;
+   simulateButton.disabled=!isOwner||!fixtures.some(f=>f.status==='scheduled');
+   fixtureStatus.textContent=!isOwner?'Only the league owner can generate fixtures or simulate matches.':fixtures.length?'Fixtures generated. Simulate the next round when ready.':rows.length<2?'At least two members must submit teams before fixtures can be generated.':'Ready to generate a round-robin fixture list.';
+  }catch(error){
+   host.innerHTML='<small class="muted">Could not load submissions: '+escapeHtml(error.message)+'</small>';
+   table.innerHTML='<small class="muted">Could not calculate table: '+escapeHtml(error.message)+'</small>';
+   fixturesHost.innerHTML='<small class="muted">Could not load fixtures: '+escapeHtml(error.message)+'</small>';
+  }
  }
+ document.getElementById('generateLeagueFixtures').addEventListener('click',async()=>{
+  const leagueId=document.getElementById('submissionLeague').value,status=document.getElementById('fixtureStatus');
+  if(!leagueId){status.textContent='Choose a league first.';return;}
+  status.textContent='Generating fixtures…';
+  try{const count=await leagueRequest('rpc/generate_private_league_fixtures',{method:'POST',body:JSON.stringify({p_league_id:leagueId})});status.textContent='Fixtures generated: '+count+' matches.';await loadLeagueSubmissions(leagueId);}
+  catch(error){status.textContent='Could not generate fixtures: '+error.message;}
+ });
+ document.getElementById('simulateLeagueRound').addEventListener('click',async()=>{
+  const leagueId=document.getElementById('submissionLeague').value,status=document.getElementById('fixtureStatus');
+  if(!leagueId){status.textContent='Choose a league first.';return;}
+  status.textContent='Simulating next round…';
+  try{const count=await leagueRequest('rpc/simulate_private_league_round',{method:'POST',body:JSON.stringify({p_league_id:leagueId})});status.textContent='Round complete: '+count+' match(es) played. The table has been updated.';await loadLeagueSubmissions(leagueId);}
+  catch(error){status.textContent='Could not simulate round: '+error.message;}
+ });
  document.getElementById('submissionLeague').addEventListener('change',event=>loadLeagueSubmissions(event.target.value));
  document.getElementById('submitLeagueTeam').addEventListener('click',async()=>{
   const leagueId=document.getElementById('submissionLeague').value,teamId=document.getElementById('submissionTeam').value,status=document.getElementById('submissionStatus');
