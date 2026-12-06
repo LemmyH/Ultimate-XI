@@ -223,7 +223,7 @@ async function saveAdminPlayer(){
   preferred_foot:document.getElementById('adminFoot').value||null,
   playing_era:document.getElementById('adminEra').value.trim()||null,
   biography:document.getElementById('adminBiography').value.trim()||null,
-  is_active:false
+  is_active:editingPlayerId?(playerDatabase.find(p=>p.id===editingPlayerId)?.is_active??false):false
  };
  document.getElementById('adminStatus').textContent='Saving player…';
  let playerId=editingPlayerId;
@@ -301,6 +301,7 @@ async function loadPlayerDatabase(){
   countryDatabase=countries;careerDatabase=careers;honourDatabase=honours;
   playerDatabase=players.map(p=>({...p,id:p.id,name:p.display_name||p.full_name,pos:p.primary_position,group:positionGroup(p.primary_position),rating:ratingMap.get(p.id)||null}));
   renderLibrary();
+  if(document.getElementById('adminTools')){fillAdminCountryOptions();refreshAdminPlayerOptions();}
   $('status').textContent='Connected to Supabase. '+playerDatabase.length+' player profiles and '+ratings.length+' ratings loaded.';
  }catch(error){
   playerDatabase=[];
