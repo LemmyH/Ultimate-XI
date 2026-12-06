@@ -694,7 +694,7 @@ async function loadAccountTeams(session){
   squad=initial.map((p,i)=>({...p,name:'Empty slot '+(i+1),playerId:null}));
   selected=0;captain=0;$('teamName').value='My Ultimate XI';$('formation').value='4-3-3';
   customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';
-  renderSavedTeams();render();
+  renderSavedTeams();if(typeof refreshSubmissionChoices==='function')refreshSubmissionChoices();render();
   $('status').textContent=rows.length
    ? 'Your '+rows.length+' saved team(s) are ready. Choose Load to put a team on the pitch.'
    : 'Welcome! Your account is ready with a blank 4-3-3 team.';
