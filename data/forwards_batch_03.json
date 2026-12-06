@@ -2498,55 +2498,5 @@
       "overall_rating": 91
     },
     "rating_notes": "Provisional peak-ability estimate for game balance."
-  },
-  {
-    "full_name": "Lajos Tichy",
-    "display_name": "Lajos Tichy",
-    "country": "Hungary",
-    "primary_position": "ST",
-    "preferred_foot": "Right",
-    "playing_era": "Historical and modern",
-    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
-    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
-    "rating_basis": "Peak ability",
-    "ratings": {
-      "pace": 89,
-      "shooting": 90,
-      "passing": 85,
-      "dribbling": 88,
-      "defending": 48,
-      "physical": 88,
-      "goalkeeping": 15,
-      "aerial": 90,
-      "composure": 89,
-      "work_rate": 87,
-      "overall_rating": 90
-    },
-    "rating_notes": "Provisional peak-ability estimate for game balance."
-  },
-  {
-    "full_name": "Zoltán Czibor",
-    "display_name": "Zoltán Czibor",
-    "country": "Hungary",
-    "primary_position": "LW",
-    "preferred_foot": "Right",
-    "playing_era": "Historical and modern",
-    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
-    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
-    "rating_basis": "Peak ability",
-    "ratings": {
-      "pace": 92,
-      "shooting": 93,
-      "passing": 88,
-      "dribbling": 91,
-      "defending": 48,
-      "physical": 91,
-      "goalkeeping": 15,
-      "aerial": 93,
-      "composure": 92,
-      "work_rate": 90,
-      "overall_rating": 93
-    },
-    "rating_notes": "Provisional peak-ability estimate for game balance."
   }
 ]
