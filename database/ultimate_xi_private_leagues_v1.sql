@@ -43,36 +43,41 @@ alter table public.private_leagues enable row level security;
 alter table public.private_league_members enable row level security;
 alter table public.private_league_submissions enable row level security;
 
+-- SECURITY DEFINER helper avoids recursive RLS checks on league membership.
+create or replace function public.is_private_league_member(p_league_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.private_league_members m
+    where m.league_id = p_league_id and m.user_id = auth.uid()
+  );
+$;
+revoke all on function public.is_private_league_member(uuid) from public;
+grant execute on function public.is_private_league_member(uuid) to authenticated;
+
 drop policy if exists "Members can view their private leagues" on public.private_leagues;
 create policy "Members can view their private leagues"
   on public.private_leagues for select to authenticated
   using (
-    exists (
-      select 1 from public.private_league_members m
-      where m.league_id = private_leagues.id and m.user_id = auth.uid()
-    )
+    public.is_private_league_member(private_leagues.id)
   );
 
 drop policy if exists "Members can view league membership" on public.private_league_members;
 create policy "Members can view league membership"
   on public.private_league_members for select to authenticated
   using (
-    exists (
-      select 1 from public.private_league_members mine
-      where mine.league_id = private_league_members.league_id
-        and mine.user_id = auth.uid()
-    )
+    public.is_private_league_member(private_league_members.league_id)
   );
 
 drop policy if exists "League members can view submissions" on public.private_league_submissions;
 create policy "League members can view submissions"
   on public.private_league_submissions for select to authenticated
   using (
-    exists (
-      select 1 from public.private_league_members m
-      where m.league_id = private_league_submissions.league_id
-        and m.user_id = auth.uid()
-    )
+    public.is_private_league_member(private_league_submissions.league_id)
   );
 
 drop policy if exists "Users can submit their own team" on public.private_league_submissions;
