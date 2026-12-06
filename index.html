@@ -274,9 +274,11 @@ document.getElementById('adminSavePlayer').onclick=saveAdminPlayer;
 async function importPlayerBatch(){
  const status=document.getElementById('bulkImportStatus');
  if(!adminSession){status.textContent='Sign in as an administrator first.';return;}
+ const rawBatch=document.getElementById('bulkPlayerJson').value.trim();
+ if(!rawBatch){status.textContent='The batch box is empty. Choose a prepared batch, press Load selected batch, wait for the player records to appear above, then press Import player batch.';return;}
  let batch;
- try{batch=JSON.parse(document.getElementById('bulkPlayerJson').value);}
- catch(e){status.textContent='Invalid JSON: '+e.message;return;}
+ try{batch=JSON.parse(rawBatch);}
+ catch(e){status.textContent='Invalid JSON: '+e.message+'. Try loading the selected prepared batch again.';return;}
  if(!Array.isArray(batch)||!batch.length){status.textContent='Paste a non-empty JSON array of player records.';return;}
  if(batch.length>100){status.textContent='Please import no more than 100 players per batch.';return;}
  const validPositions=['GK','RB','RWB','RCB','CB','LCB','LB','LWB','CDM','DM','RDM','LDM','RCM','CM','LCM','RM','LM','CAM','RW','LW','CF','ST'];
