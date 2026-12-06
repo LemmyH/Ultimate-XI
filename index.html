@@ -155,6 +155,8 @@ button:active{transform:scale(.98)}
  <div id="leagueStatus" class="status" role="status" style="margin-top:10px">Sign in to create or join a private league.</div>
  <div class="field" style="margin-top:12px"><label>Your leagues</label><div id="leagueList" class="player-list"><small class="muted">Your private leagues will appear here.</small></div></div>
  <div class="field" style="margin-top:12px"><label>League members</label><div id="leagueMembers" class="player-list"><small class="muted">Choose Members on a league to see who has joined.</small></div></div>
+ <div class="field" style="margin-top:12px"><label>Submit a team</label><div class="layout" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><select id="submissionLeague"><option value="">Choose a league…</option></select><select id="submissionTeam"><option value="">Choose a saved team…</option></select></div><button id="submitLeagueTeam" type="button">Submit team to league</button><div id="submissionStatus" class="status" role="status">Choose a league and one of your saved teams.</div></div>
+ <div class="field" style="margin-top:12px"><label>League submissions</label><div id="leagueSubmissions" class="player-list"><small class="muted">Choose a league to view submitted teams.</small></div></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -783,8 +785,47 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
   if(response.status===204)return null;
   return response.json();
  }
+ let privateLeagueRows=[];
+ function refreshSubmissionChoices(){
+  const leagueSelect=document.getElementById('submissionLeague'),teamSelect=document.getElementById('submissionTeam');
+  const selectedLeague=leagueSelect.value,selectedTeam=teamSelect.value;
+  leagueSelect.innerHTML='<option value="">Choose a league…</option>'+privateLeagueRows.map(row=>row.private_leagues?'<option value="'+row.private_leagues.id+'">'+escapeHtml(row.private_leagues.name)+'</option>':'').join('');
+  teamSelect.innerHTML='<option value="">Choose a saved team…</option>'+savedTeams.map(team=>'<option value="'+escapeHtml(team.id)+'">'+escapeHtml(team.teamName||'Untitled team')+'</option>').join('');
+  if(selectedLeague)leagueSelect.value=selectedLeague;if(selectedTeam)teamSelect.value=selectedTeam;
+ }
+ async function loadLeagueSubmissions(leagueId){
+  const host=document.getElementById('leagueSubmissions');
+  if(!leagueId){host.innerHTML='<small class="muted">Choose a league to view submitted teams.</small>';return;}
+  host.innerHTML='<small class="muted">Loading submissions…</small>';
+  try{
+   const rows=await leagueRequest('private_league_submissions?select=user_id,team_snapshot,submitted_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=submitted_at.asc');
+   host.innerHTML=rows.length?rows.map((row,index)=>{const team=row.team_snapshot||{};return '<div class="library-row"><div><strong>'+escapeHtml(team.team_name||'Submitted team')+'</strong><span>Manager '+(index+1)+' · '+escapeHtml(team.formation||'Formation not set')+' · Captain: '+escapeHtml(team.captain||'Not set')+'</span><span>'+((team.players||[]).length)+' players · Submitted '+new Date(row.submitted_at).toLocaleString()+'</span></div></div>';}).join(''):'<small class="muted">No teams have been submitted to this league yet.</small>';
+  }catch(error){host.innerHTML='<small class="muted">Could not load submissions: '+escapeHtml(error.message)+'</small>';}
+ }
+ document.getElementById('submissionLeague').addEventListener('change',event=>loadLeagueSubmissions(event.target.value));
+ document.getElementById('submitLeagueTeam').addEventListener('click',async()=>{
+  const leagueId=document.getElementById('submissionLeague').value,teamId=document.getElementById('submissionTeam').value,status=document.getElementById('submissionStatus');
+  const team=savedTeams.find(item=>String(item.id)===teamId);
+  if(!leagueId||!team){status.textContent='Choose a league and a saved team first.';return;}
+  if(!activeTeamUser||!teamSyncReady){status.textContent='Sign in and wait for your saved teams to finish loading.';return;}
+  const players=Array.isArray(team.players)?team.players:[];
+  if(players.length!==11||players.some(player=>!player.name||/^Empty slot/i.test(player.name))){status.textContent='Your team must have all 11 player slots filled before submitting.';return;}
+  status.textContent='Submitting your team…';
+  const snapshot={team_name:team.teamName||'My Ultimate XI',formation:team.formation||'4-3-3',captain:team.captain||null,players};
+  try{
+   const existing=await leagueRequest('private_league_submissions?select=id&league_id=eq.'+encodeURIComponent(leagueId)+'&user_id=eq.'+encodeURIComponent(activeTeamUser));
+   if(existing.length){
+    await leagueRequest('private_league_submissions?id=eq.'+encodeURIComponent(existing[0].id),{method:'PATCH',body:JSON.stringify({team_id:team.id,team_snapshot:snapshot,submitted_at:new Date().toISOString()})});
+   }else{
+    await leagueRequest('private_league_submissions',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({league_id:leagueId,user_id:activeTeamUser,team_id:team.id,team_snapshot:snapshot})});
+   }
+   status.textContent='Team submitted successfully. You can update it by submitting another saved team.';
+   await loadLeagueSubmissions(leagueId);
+  }catch(error){status.textContent='Could not submit team: '+error.message;}
+ });
  function renderPrivateLeagues(rows){
   const host=document.getElementById('leagueList');
+  privateLeagueRows=rows||[];refreshSubmissionChoices();
   if(!rows||!rows.length){host.innerHTML='<small class="muted">You have not joined any private leagues yet.</small>';return;}
   host.innerHTML=rows.map(row=>{const league=row.private_leagues;if(!league)return '';return '<div class="library-row"><div><strong>'+String(league.name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</strong><span>'+(row.role==='owner'?'League owner':'Member')+' · Invite code: <b>'+league.invite_code+'</b></span></div><div class="row-actions"><button type="button" data-members="'+league.id+'">Members</button><button type="button" data-copy-code="'+league.invite_code+'">Copy code</button></div></div>';}).join('');
   host.querySelectorAll('[data-copy-code]').forEach(button=>button.addEventListener('click',async()=>{const code=button.dataset.copyCode;try{await navigator.clipboard.writeText(code);document.getElementById('leagueStatus').textContent='Invite code copied: '+code;}catch(e){document.getElementById('leagueStatus').textContent='Invite code: '+code;}}));
