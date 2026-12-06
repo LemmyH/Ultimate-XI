@@ -106,7 +106,17 @@ button:active{transform:scale(.98)}
     </div>
   </div>
 </section>
-<div class="layout">
+
+<section class="panel" id="leaguePanel" style="margin-bottom:16px">
+  <div class="profile-top"><div><h2 style="margin:0;font-size:18px">Private leagues</h2><small class="muted">Create a league for friends or join one with an invite code.</small></div><button id="leagueRefresh" type="button">Refresh</button></div>
+  <div class="layout" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:12px">
+    <div class="field"><label for="newLeagueName">Create a private league</label><input id="newLeagueName" maxlength="40" placeholder="e.g. Weekend Legends"><button id="createLeague" class="primary" type="button">Create league</button></div>
+    <div class="field"><label for="leagueInviteCode">Join with invite code</label><input id="leagueInviteCode" maxlength="8" placeholder="8-character code" autocapitalize="characters"><button id="joinLeague" type="button">Join league</button></div>
+  </div>
+  <div id="leagueStatus" class="status" role="status" style="margin-top:10px">Sign in to create or join a private league.</div>
+  <div class="field" style="margin-top:12px"><label>Your leagues</label><div id="leagueList" class="player-list"><small class="muted">Your private leagues will appear here.</small></div></div>
+</section>
+\n<div class="layout">
 <section class="panel">
   <div class="toolbar">
     <select id="formation" aria-label="Formation">
@@ -145,7 +155,74 @@ button:active{transform:scale(.98)}
   <div id="fullProfile"><small class="muted">Loading profile…</small></div>
  </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+// Private league screens: account-backed through the secure Supabase RPCs.
+async function leagueRequest(path, options={}){
+ const {data:{session}}=await supabaseClient.auth.getSession();
+ if(!session)throw new Error('Sign in to use private leagues.');
+ const response=await fetch(SUPABASE_URL+'/rest/v1/'+path,{
+  ...options,
+  headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',...(options.headers||{})}
+ });
+ if(!response.ok){const detail=await response.text();throw new Error('League request failed ('+response.status+'): '+detail);}
+ if(response.status===204)return null;
+ return response.json();
+}
+function renderPrivateLeagues(rows){
+ const host=document.getElementById('leagueList');
+ if(!rows?.length){host.innerHTML='<small class="muted">You have not joined any private leagues yet.</small>';return;}
+ host.innerHTML=rows.map(row=>{
+  const league=row.private_leagues;
+  if(!league)return '';
+  return '<div class="library-row"><div><strong>'+escapeHtml(league.name)+'</strong><span>'+(row.role==='owner'?'League owner':'Member')+' · Invite code: <b>'+escapeHtml(league.invite_code)+'</b></span></div><button type="button" data-copy-code="'+escapeHtml(league.invite_code)+'">Copy code</button></div>';
+ }).join('');
+ host.querySelectorAll('[data-copy-code]').forEach(button=>button.addEventListener('click',async()=>{
+  const code=button.getAttribute('data-copy-code');
+  try{await navigator.clipboard.writeText(code);document.getElementById('leagueStatus').textContent='Invite code copied: '+code;}
+  catch(error){document.getElementById('leagueStatus').textContent='Invite code: '+code;}
+ }));
+}
+async function loadPrivateLeagues(session){
+ const status=document.getElementById('leagueStatus');
+ if(!session){renderPrivateLeagues([]);status.textContent='Sign in to create or join a private league.';return;}
+ status.textContent='Loading your leagues…';
+ try{
+  const rows=await leagueRequest('private_league_members?select=league_id,role,private_leagues(id,name,invite_code,owner_id,created_at)&user_id=eq.'+encodeURIComponent(session.user.id)+'&order=joined_at.desc');
+  renderPrivateLeagues(rows);
+  status.textContent=rows.length?'You are in '+rows.length+' private league(s).':'You have not joined a private league yet.';
+ }catch(error){status.textContent='Could not load leagues: '+error.message;}
+}
+document.getElementById('createLeague').addEventListener('click',async()=>{
+ const name=document.getElementById('newLeagueName').value.trim();
+ const status=document.getElementById('leagueStatus');
+ if(name.length<3||name.length>40){status.textContent='League names must be between 3 and 40 characters.';return;}
+ status.textContent='Creating your league…';
+ try{
+  const result=await leagueRequest('rpc/create_private_league',{method:'POST',body:JSON.stringify({p_name:name})});
+  const league=Array.isArray(result)?result[0]:result;
+  document.getElementById('newLeagueName').value='';
+  status.textContent='League created. You are the owner. Invite code: '+league.invite_code;
+  await loadPrivateLeagues((await supabaseClient.auth.getSession()).data.session);
+ }catch(error){status.textContent='Could not create league: '+error.message;}
+});
+document.getElementById('joinLeague').addEventListener('click',async()=>{
+ const code=document.getElementById('leagueInviteCode').value.trim().toUpperCase();
+ const status=document.getElementById('leagueStatus');
+ if(!/^[A-Z0-9]{8}$/.test(code)){status.textContent='Enter the 8-character invite code.';return;}
+ status.textContent='Joining league…';
+ try{
+  const result=await leagueRequest('rpc/join_private_league',{method:'POST',body:JSON.stringify({p_invite_code:code})});
+  const league=Array.isArray(result)?result[0]:result;
+  document.getElementById('leagueInviteCode').value='';
+  status.textContent='You have joined '+league.league_name+'.';
+  await loadPrivateLeagues((await supabaseClient.auth.getSession()).data.session);
+ }catch(error){status.textContent='Could not join league: '+error.message;}
+});
+document.getElementById('leagueRefresh').addEventListener('click',async()=>{
+ const session=(await supabaseClient.auth.getSession()).data.session;
+ await loadPrivateLeagues(session);
+});
+\n</script>
 <script>
 const initial=[
  {name:"Manuel Neuer",pos:"GK",x:50,y:91},
@@ -479,8 +556,8 @@ if(supabaseClient){
    }catch(error){console.warn('Could not prepare team transfer copy:',error);}
   }
   updateAccountState(session);
-  if(session){verifyAdminSession(session);loadAccountTeams(session);}
-  else{setAdminState(null,false,'Not signed in.');activeTeamUser=null;teamSyncReady=false;savedTeams=[];squad=initial.map((p,i)=>({...p,name:'Empty slot '+(i+1),playerId:null}));selected=0;captain=0;$('teamName').value='My Ultimate XI';$('formation').value='4-3-3';customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';renderSavedTeams();render();$('status').textContent='Signed out. Your pitch is blank; load a saved team after signing in.';}
+  if(session){verifyAdminSession(session);loadAccountTeams(session);loadPrivateLeagues(session);}
+  else{loadPrivateLeagues(null);setAdminState(null,false,'Not signed in.');activeTeamUser=null;teamSyncReady=false;savedTeams=[];squad=initial.map((p,i)=>({...p,name:'Empty slot '+(i+1),playerId:null}));selected=0;captain=0;$('teamName').value='My Ultimate XI';$('formation').value='4-3-3';customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';renderSavedTeams();render();$('status').textContent='Signed out. Your pitch is blank; load a saved team after signing in.';}
  });
 }else{
  updateAccountState(null,'Could not load Supabase login library. Check your connection and refresh.');
