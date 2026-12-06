@@ -480,7 +480,7 @@ if(supabaseClient){
   }
   updateAccountState(session);
   if(session){verifyAdminSession(session);loadAccountTeams(session);}
-  else{setAdminState(null,false,'Not signed in.');activeTeamUser=null;teamSyncReady=false;readSavedTeams();renderSavedTeams();}
+  else{setAdminState(null,false,'Not signed in.');activeTeamUser=null;teamSyncReady=false;savedTeams=[];squad=initial.map((p,i)=>({...p,name:'Empty slot '+(i+1),playerId:null}));selected=0;captain=0;$('teamName').value='My Ultimate XI';$('formation').value='4-3-3';customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';renderSavedTeams();render();$('status').textContent='Signed out. Your pitch is blank; load a saved team after signing in.';}
  });
 }else{
  updateAccountState(null,'Could not load Supabase login library. Check your connection and refresh.');
@@ -676,27 +676,14 @@ async function loadAccountTeams(session){
   const rows=await teamRequest('user_teams?select=id,team_name,formation,captain,players,created_at,updated_at&order=created_at.asc');
   savedTeams=rows.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
   if(rows.length)localStorage.setItem('ultimateXI_transfer_backup',JSON.stringify({teams:rows.map(t=>({teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}))}));
-  activeTeamUser=session.user.id;teamSyncReady=true;renderSavedTeams();
-  if(rows.length){
-   $('status').textContent='Loaded '+rows.length+' saved team(s) from your account.';
-   if(rows[0].players?.length===11)loadTeam(0);
-  }else{
-   const backup=JSON.parse(localStorage.getItem('ultimateXI_transfer_backup')||'null');
-   if(backup?.teams?.length && confirm('A saved-team transfer copy is available on this device. Import '+backup.teams.length+' team(s) into this account?')){
-    for(const t of backup.teams.slice(0,10)){
-     await teamRequest('user_teams',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({...teamPayload(t),user_id:session.user.id})});
-    }
-    const imported=await teamRequest('user_teams?select=id,team_name,formation,captain,players,created_at,updated_at&order=created_at.asc');
-    savedTeams=imported.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
-    localStorage.removeItem('ultimateXI_transfer_backup');renderSavedTeams();
-    $('status').textContent='Your saved teams have been imported into this account.';
-    if(savedTeams[0]?.players?.length===11)loadTeam(0);
-   }else{
-    squad=initial.map((p,i)=>({...p,name:'Empty slot '+(i+1),playerId:null}));
-    selected=0;captain=0;$('teamName').value='My Ultimate XI';$('formation').value='4-3-3';
-    render();$('status').textContent='Welcome! Your account is ready with a blank 4-3-3 team.';
-   }
-  }
+  activeTeamUser=session.user.id;teamSyncReady=true;
+  squad=initial.map((p,i)=>({...p,name:'Empty slot '+(i+1),playerId:null}));
+  selected=0;captain=0;$('teamName').value='My Ultimate XI';$('formation').value='4-3-3';
+  customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';
+  renderSavedTeams();render();
+  $('status').textContent=rows.length
+   ? 'Your '+rows.length+' saved team(s) are ready. Choose Load to put a team on the pitch.'
+   : 'Welcome! Your account is ready with a blank 4-3-3 team.';
  }catch(error){
   teamSyncReady=false;$('status').textContent='Could not load account teams: '+error.message;
  }finally{teamSyncBusy=false;}
