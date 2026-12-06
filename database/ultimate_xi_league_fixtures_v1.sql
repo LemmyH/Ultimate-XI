@@ -18,7 +18,7 @@ create table if not exists public.private_league_fixtures (
     or
     (status = 'played' and home_score between 0 and 5 and away_score between 0 and 5 and played_at is not null)
   ),
-  unique (league_id, round_number)
+  unique (league_id, round_number, home_user_id, away_user_id)
 );
 
 create index if not exists private_league_fixtures_league_round_idx
