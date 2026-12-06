@@ -158,7 +158,7 @@ button:active{transform:scale(.98)}
  <div class="field" style="margin-top:12px"><label>Submit a team</label><div class="layout" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"><select id="submissionLeague"><option value="">Choose a league…</option></select><select id="submissionTeam"><option value="">Choose a saved team…</option></select></div><button id="submitLeagueTeam" type="button">Submit team to league</button><div id="submissionStatus" class="status" role="status">Choose a league and one of your saved teams.</div></div>
  <div class="field" style="margin-top:12px"><label>League submissions</label><div id="leagueSubmissions" class="player-list"><small class="muted">Choose a league to view submitted teams.</small></div></div>
  <div class="field" style="margin-top:12px"><label>League table</label><div id="leagueTable" class="player-list"><small class="muted">Choose a league to view the table.</small></div></div>
- <div class="field" style="margin-top:12px"><label>Fixtures & results</label><div class="row-actions"><button id="generateLeagueFixtures" type="button">Generate fixtures</button><button id="simulateLeagueRound" type="button">Simulate next round</button></div><div id="fixtureStatus" class="status" role="status">Select a league to manage fixtures.</div><div id="leagueFixtures" class="player-list"><small class="muted">Fixtures will appear here.</small></div></div>
+ <div class="field" style="margin-top:12px"><label>Fixtures & results</label><div class="row-actions"><button id="generateLeagueFixtures" type="button">Generate fixtures</button><button id="generateReturnFixtures" type="button">Generate return fixtures</button><button id="simulateLeagueRound" type="button">Simulate next round</button></div><div id="fixtureStatus" class="status" role="status">Select a league to manage fixtures.</div><div id="leagueFixtures" class="player-list"><small class="muted">Fixtures will appear here.</small></div></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -804,6 +804,7 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
   const fixtureStatus=document.getElementById('fixtureStatus');
   const generateButton=document.getElementById('generateLeagueFixtures');
   const simulateButton=document.getElementById('simulateLeagueRound');
+  const returnButton=document.getElementById('generateReturnFixtures');
   if(!leagueId){
    host.innerHTML='<small class="muted">Choose a league to view submitted teams.</small>';
    table.innerHTML='<small class="muted">Choose a league to view the table.</small>';
@@ -841,6 +842,8 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
    const membership=privateLeagueRows.find(row=>row.private_leagues&&row.private_leagues.id===leagueId);
    const isOwner=membership&&membership.role==='owner';
    generateButton.disabled=!isOwner||fixtures.length>0||rows.length<2;
+   const hasReturnLeg=fixtures.some(f=>fixtures.some(other=>other.home_user_id===f.away_user_id&&other.away_user_id===f.home_user_id));
+   returnButton.disabled=!isOwner||fixtures.length===0||hasReturnLeg;
    simulateButton.disabled=!isOwner||!fixtures.some(f=>f.status==='scheduled');
    fixtureStatus.textContent=!isOwner?'Only the league owner can generate fixtures or simulate matches.':fixtures.length?'Fixtures generated. Simulate the next round when ready.':rows.length<2?'At least two members must submit teams before fixtures can be generated.':'Ready to generate a round-robin fixture list.';
   }catch(error){
@@ -855,6 +858,13 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
   status.textContent='Generating fixtures…';
   try{const count=await leagueRequest('rpc/generate_private_league_fixtures',{method:'POST',body:JSON.stringify({p_league_id:leagueId})});status.textContent='Fixtures generated: '+count+' matches.';await loadLeagueSubmissions(leagueId);}
   catch(error){status.textContent='Could not generate fixtures: '+error.message;}
+ });
+ document.getElementById('generateReturnFixtures').addEventListener('click',async()=>{
+  const leagueId=document.getElementById('submissionLeague').value,status=document.getElementById('fixtureStatus');
+  if(!leagueId){status.textContent='Choose a league first.';return;}
+  status.textContent='Generating home-and-away return fixtures…';
+  try{const count=await leagueRequest('rpc/generate_private_league_return_fixtures',{method:'POST',body:JSON.stringify({p_league_id:leagueId})});status.textContent='Return fixtures generated: '+count+' matches. Every team will now play home and away.';await loadLeagueSubmissions(leagueId);}
+  catch(error){status.textContent='Could not generate return fixtures: '+error.message;}
  });
  document.getElementById('simulateLeagueRound').addEventListener('click',async()=>{
   const leagueId=document.getElementById('submissionLeague').value,status=document.getElementById('fixtureStatus');
