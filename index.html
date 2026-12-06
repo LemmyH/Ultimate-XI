@@ -43,8 +43,17 @@ button:active{transform:scale(.98)}
 <main>
 <header>
   <div><h1>ULTIMATE XI</h1><small>Interactive team builder · Prototype</small></div>
-  <div class="actions"><button id="adminLoginToggle">Admin login</button><button id="newTeam">New team</button><button id="save" class="primary">Save team</button><button id="reset">Reset positions</button></div>
+  <div class="actions"><button id="accountToggle">Account</button><button id="adminLoginToggle">Admin login</button><button id="newTeam">New team</button><button id="save" class="primary">Save team</button><button id="reset">Reset positions</button></div>
 </header>
+<section class="panel" id="accountPanel" style="display:none;margin-bottom:16px">
+  <div class="profile-top"><div><h2 style="margin:0;font-size:18px">Ultimate XI account</h2><small class="muted">Create an account to use Ultimate XI across devices.</small></div><button id="accountSignOut" style="display:none">Sign out</button></div>
+  <div id="accountAuthForm" style="display:grid;gap:9px;margin-top:12px">
+    <div class="field"><label for="accountEmail">Email address</label><input id="accountEmail" type="email" autocomplete="email" placeholder="Your email address"></div>
+    <div class="field"><label for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters"></div>
+    <div class="actions"><button id="accountSignIn" class="primary">Sign in</button><button id="accountSignUp">Create account</button></div>
+  </div>
+  <div id="accountStatus" class="status" style="margin-top:10px" role="status">Not signed in.</div>
+</section>
 <section class="panel" id="adminPanel" style="display:none;margin-bottom:16px">
   <div class="profile-top"><div><h2 style="margin:0;font-size:18px">Ultimate XI admin</h2><small class="muted">Sign in with your authorised Supabase account.</small></div><button id="adminLogout" style="display:none">Sign out</button></div>
   <div id="adminLoginForm" style="display:grid;gap:9px;margin-top:12px">
@@ -354,21 +363,62 @@ document.getElementById('bulkClearButton').onclick=()=>{document.getElementById(
 
 buildAdminRatingFields();
 function setAdminState(session,isAdmin,message){
- adminSession=session||null;
+ adminSession=session&&isAdmin?session:null;
  document.getElementById('adminTools').style.display=session&&isAdmin?'block':'none';
  if(session&&isAdmin){fillAdminCountryOptions();refreshAdminPlayerOptions();}
- document.getElementById('adminLoginForm').style.display=session?'none':'grid';
- document.getElementById('adminLogout').style.display=session?'inline-block':'none';
+ document.getElementById('adminLoginForm').style.display=isAdmin?'none':'grid';
+ document.getElementById('adminLogout').style.display=isAdmin?'inline-block':'none';
  document.getElementById('adminStatus').textContent=message;
- document.getElementById('adminLoginToggle').textContent=session?'Admin account':'Admin login';
+ document.getElementById('adminLoginToggle').textContent=isAdmin?'Admin account':'Admin login';
+}
+function updateAccountState(session,message){
+ const signedIn=!!session;
+ document.getElementById('accountAuthForm').style.display=signedIn?'none':'grid';
+ document.getElementById('accountSignOut').style.display=signedIn?'inline-block':'none';
+ document.getElementById('accountStatus').textContent=message||(signedIn?'Signed in as '+(session.user.email||'your account')+'.':'Not signed in.');
+ document.getElementById('accountToggle').textContent=signedIn?'My account':'Account';
 }
 async function verifyAdminSession(session){
  if(!session){setAdminState(null,false,'Not signed in.');return;}
  const {data,error}=await supabaseClient.rpc('ultimate_xi_is_admin');
- if(error){setAdminState(null,false,'Signed in, but administrator permission could not be checked: '+error.message);return;}
+ if(error){setAdminState(null,false,'Your account is signed in, but administrator permission could not be checked: '+error.message);return;}
  if(data===true){setAdminState(session,true,'Administrator access verified. You are signed in.');}
- else{await supabaseClient.auth.signOut();setAdminState(null,false,'This account does not have administrator permission.');}
+ else{setAdminState(null,false,'This account is not an administrator. Your normal account remains signed in.');}
 }
+document.getElementById('accountToggle').onclick=()=>{
+ const panel=document.getElementById('accountPanel');
+ panel.style.display=panel.style.display==='none'?'block':'none';
+};
+document.getElementById('accountSignUp').onclick=async()=>{
+ const email=document.getElementById('accountEmail').value.trim();
+ const password=document.getElementById('accountPassword').value;
+ const status=document.getElementById('accountStatus');
+ if(!email||!password){status.textContent='Enter your email address and password.';return;}
+ if(password.length<6){status.textContent='Your password must be at least 6 characters.';return;}
+ if(!supabaseClient){status.textContent='Login service did not load. Refresh and try again.';return;}
+ status.textContent='Creating your account…';
+ const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:window.location.href}});
+ if(error){status.textContent='Could not create account: '+error.message;return;}
+ if(data.session){updateAccountState(data.session,'Account created and signed in.');}
+ else{status.textContent='Account created. Check your email and tap the confirmation link before signing in.';}
+};
+document.getElementById('accountSignIn').onclick=async()=>{
+ const email=document.getElementById('accountEmail').value.trim();
+ const password=document.getElementById('accountPassword').value;
+ const status=document.getElementById('accountStatus');
+ if(!email||!password){status.textContent='Enter your email address and password.';return;}
+ if(!supabaseClient){status.textContent='Login service did not load. Refresh and try again.';return;}
+ status.textContent='Signing in…';
+ const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+ if(error){status.textContent='Sign-in failed: '+error.message;return;}
+ updateAccountState(data.session,'Signed in successfully.');
+ await verifyAdminSession(data.session);
+};
+document.getElementById('accountSignOut').onclick=async()=>{
+ if(supabaseClient)await supabaseClient.auth.signOut();
+ updateAccountState(null,'You have signed out.');
+ setAdminState(null,false,'Not signed in.');
+};
 document.getElementById('adminSignIn').onclick=async()=>{
  const email=document.getElementById('adminEmail').value.trim();
  const password=document.getElementById('adminPassword').value;
@@ -377,16 +427,26 @@ document.getElementById('adminSignIn').onclick=async()=>{
  document.getElementById('adminStatus').textContent='Signing in…';
  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
  if(error){document.getElementById('adminStatus').textContent='Sign-in failed: '+error.message;return;}
+ updateAccountState(data.session,'Signed in successfully.');
  await verifyAdminSession(data.session);
 };
 document.getElementById('adminLogout').onclick=async()=>{
  if(supabaseClient)await supabaseClient.auth.signOut();
+ updateAccountState(null,'You have signed out.');
  setAdminState(null,false,'You have signed out.');
 };
 if(supabaseClient){
- supabaseClient.auth.getSession().then(({data})=>verifyAdminSession(data.session));
- supabaseClient.auth.onAuthStateChange((_event,session)=>{if(session)verifyAdminSession(session);else setAdminState(null,false,'Not signed in.');});
+ supabaseClient.auth.getSession().then(({data})=>{
+  updateAccountState(data.session);
+  verifyAdminSession(data.session);
+ });
+ supabaseClient.auth.onAuthStateChange((_event,session)=>{
+  updateAccountState(session);
+  if(session)verifyAdminSession(session);
+  else setAdminState(null,false,'Not signed in.');
+ });
 }else{
+ updateAccountState(null,'Could not load Supabase login library. Check your connection and refresh.');
  setAdminState(null,false,'Could not load Supabase login library. Check your connection and refresh.');
 }
 async function loadPlayerDatabase(){
