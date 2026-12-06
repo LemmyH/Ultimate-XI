@@ -275,6 +275,9 @@ document.getElementById('adminPlayerSelect').onchange=e=>{if(e.target.value)load
 document.getElementById('adminNewPlayer').onclick=clearAdminPlayerForm;
 document.getElementById('adminSavePlayer').onclick=saveAdminPlayer;
 
+function normalizePlayerName(value){
+ return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+}
 async function importPlayerBatch(){
  const status=document.getElementById('bulkImportStatus');
  if(!adminSession){status.textContent='Sign in as an administrator first.';return;}
@@ -296,6 +299,17 @@ async function importPlayerBatch(){
  }
  const headers={apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+adminSession.access_token,'Content-Type':'application/json',Prefer:'return=representation'};
  let added=0,skipped=0,failed=0;
+ const knownNames=new Set();
+ playerDatabase.forEach(player=>{
+  [player.display_name,player.full_name,player.name].forEach(name=>{const key=normalizePlayerName(name);if(key)knownNames.add(key);});
+ });
+ const batchNames=new Set();
+ for(let i=0;i<batch.length;i++){
+  const p=batch[i];
+  const keys=[p.display_name,p.full_name].map(normalizePlayerName).filter(Boolean);
+  if(keys.some(key=>batchNames.has(key))){status.textContent='Duplicate name inside this batch: '+p.display_name+'. Remove the duplicate before importing.';return;}
+  keys.forEach(key=>batchNames.add(key));
+ }
  for(let i=0;i<batch.length;i++){
   const p=batch[i];status.textContent='Importing '+(i+1)+' of '+batch.length+': '+p.display_name+'…';
   try{
@@ -306,12 +320,13 @@ async function importPlayerBatch(){
     country=(await cr.json())[0];if(country)countryDatabase.push(country);
    }
    if(!country)throw new Error('Could not resolve country');
-   const existing=playerDatabase.find(x=>(x.display_name||x.name).toLowerCase()===p.display_name.trim().toLowerCase());
-   if(existing){skipped++;continue;}
+   const playerKeys=[p.display_name,p.full_name].map(normalizePlayerName).filter(Boolean);
+   if(playerKeys.some(key=>knownNames.has(key))){skipped++;continue;}
    const payload={full_name:p.full_name.trim(),display_name:p.display_name.trim(),primary_position:p.primary_position,country_id:country.id,date_of_birth:p.date_of_birth||null,date_of_death:p.date_of_death||null,preferred_foot:p.preferred_foot||null,playing_era:p.playing_era||null,biography:p.biography||null,data_source:p.data_source||'Ultimate XI catalogue batch; ratings are in-house game judgements',is_active:false};
    const pr=await fetch(SUPABASE_URL+'/rest/v1/players',{method:'POST',headers,body:JSON.stringify(payload)});
    if(!pr.ok)throw new Error('Player: '+(await pr.text()).slice(0,180));
    const player=(await pr.json())[0];if(!player?.id)throw new Error('Player was created but no ID was returned');
+   playerKeys.forEach(key=>knownNames.add(key));
    const ar=await fetch(SUPABASE_URL+'/rest/v1/player_attributes?on_conflict=player_id',{method:'POST',headers:{...headers,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({player_id:player.id,...p.ratings,rating_basis:p.rating_basis||'Peak ability',notes:p.rating_notes||'Provisional Ultimate XI game-balancing estimate.'})});
    if(!ar.ok)throw new Error('Ratings: '+(await ar.text()).slice(0,180));
    added++;
