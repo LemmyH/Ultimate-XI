@@ -439,6 +439,7 @@ if(supabaseClient){
  supabaseClient.auth.getSession().then(({data})=>{
   updateAccountState(data.session);
   verifyAdminSession(data.session);
+  if(data.session)loadAccountTeams(data.session);
  });
  supabaseClient.auth.onAuthStateChange((_event,session)=>{
   updateAccountState(session);
@@ -644,6 +645,7 @@ async function loadAccountTeams(session){
    }
    const migrated=await teamRequest('user_teams?select=id,team_name,formation,captain,players,created_at,updated_at&order=created_at.asc');
    savedTeams=migrated.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
+   localStorage.removeItem('ultimateXI_teams');localStorage.removeItem('ultimateXI_team');
    $('status').textContent='Your saved teams have been transferred to your account.';
   }else{
    savedTeams=rows.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
