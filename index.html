@@ -818,7 +818,7 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
   try{
    const [rows,fixtures]=await Promise.all([
     leagueRequest('private_league_submissions?select=user_id,team_snapshot,submitted_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=submitted_at.asc'),
-    leagueRequest('private_league_fixtures?select=id,round_number,home_user_id,away_user_id,home_score,away_score,status,played_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=round_number.asc')
+    leagueRequest('private_league_fixtures?select=id,round_number,home_user_id,away_user_id,home_score,away_score,status,played_at,match_report&league_id=eq.'+encodeURIComponent(leagueId)+'&order=round_number.asc')
    ]);
    host.innerHTML=rows.length?rows.map((row,index)=>{const team=row.team_snapshot||{};return '<div class="library-row"><div><strong>'+escapeHtml(team.team_name||'Submitted team')+'</strong><span>Manager '+(index+1)+' · '+escapeHtml(team.formation||'Formation not set')+' · Captain: '+escapeHtml(team.captain||'Not set')+'</span><span>'+((team.players||[]).length)+' players · Submitted '+new Date(row.submitted_at).toLocaleString()+'</span></div></div>';}).join(''):'<small class="muted">No teams have been submitted to this league yet.</small>';
    const managers={};
@@ -837,7 +837,14 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
     const home=managers[f.home_user_id],away=managers[f.away_user_id];
     const homeName=home?home.name:'Manager';const awayName=away?away.name:'Manager';
     const score=f.status==='played'?'<strong>'+f.home_score+' - '+f.away_score+'</strong>':'<span class="muted">vs</span>';
-    return '<div class="library-row"><div><strong>Round '+f.round_number+'</strong><span>'+escapeHtml(homeName)+' ('+escapeHtml(home?home.team:'Team')+') '+score+' '+escapeHtml(awayName)+' ('+escapeHtml(away?away.team:'Team')+')</span><span>'+(f.status==='played'?'Played '+new Date(f.played_at).toLocaleString():'Scheduled')+'</span></div></div>';
+    const report=f.match_report||null;
+    let reportHtml='';
+    if(f.status==='played'&&report){
+     const events=Array.isArray(report.events)?report.events.slice().sort((a,b)=>(a.minute||0)-(b.minute||0)):[];
+     const eventHtml=events.map(event=>'<span>'+escapeHtml(String(event.minute||'')+"'")+' ⚽ '+escapeHtml(event.player||'Unknown')+(event.assist?' (Assist: '+escapeHtml(event.assist)+')':'')+'</span>').join('');
+     reportHtml='<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><strong>Match report</strong><span>Shots: '+(report.home?.shots??'-')+' – '+(report.away?.shots??'-')+'</span><span>Possession: '+(report.home?.possession??'-')+'% – '+(report.away?.possession??'-')+'%</span>'+(eventHtml||'<span>No goals recorded</span>')+'<span>⭐ Man of the Match: '+escapeHtml(report.man_of_the_match||'Not available')+'</span></div>';
+    }
+    return '<div class="library-row"><div><strong>Round '+f.round_number+'</strong><span>'+escapeHtml(homeName)+' ('+escapeHtml(home?home.team:'Team')+') '+score+' '+escapeHtml(awayName)+' ('+escapeHtml(away?away.team:'Team')+')</span><span>'+(f.status==='played'?'Played '+new Date(f.played_at).toLocaleString():'Scheduled')+'</span>'+reportHtml+'</div></div>';
    }).join(''):'<small class="muted">No fixtures yet. The league owner can generate them once at least two members have submitted teams.</small>';
    const membership=privateLeagueRows.find(row=>row.private_leagues&&row.private_leagues.id===leagueId);
    const isOwner=membership&&membership.role==='owner';
