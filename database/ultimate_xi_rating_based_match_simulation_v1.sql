@@ -22,6 +22,12 @@ declare
   v_away_midfield numeric;
   v_away_defence numeric;
   v_away_goalkeeping numeric;
+  v_home_defenders numeric;
+  v_home_midfielders numeric;
+  v_home_forwards numeric;
+  v_away_defenders numeric;
+  v_away_midfielders numeric;
+  v_away_forwards numeric;
   v_home_lambda numeric;
   v_away_lambda numeric;
   v_home_score integer;
@@ -115,13 +121,34 @@ begin
         on pa.player_id = case when coalesce(e.player->>'playerId','') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (e.player->>'playerId')::uuid else null end
     ) x;
 
+    -- Count the submitted XI's positional structure to model formation balance.
+    select
+      count(*) filter (where upper(coalesce(player->>'pos','')) in ('LB','LCB','CB','RCB','RB','LWB','RWB')),
+      count(*) filter (where upper(coalesce(player->>'pos','')) in ('CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM')),
+      count(*) filter (where upper(coalesce(player->>'pos','')) not in ('GK','LB','LCB','CB','RCB','RB','LWB','RWB','CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM'))
+    into v_home_defenders, v_home_midfielders, v_home_forwards
+    from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players','[]'::jsonb)) as squad(player);
+
+    select
+      count(*) filter (where upper(coalesce(player->>'pos','')) in ('LB','LCB','CB','RCB','RB','LWB','RWB')),
+      count(*) filter (where upper(coalesce(player->>'pos','')) in ('CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM')),
+      count(*) filter (where upper(coalesce(player->>'pos','')) not in ('GK','LB','LCB','CB','RCB','RB','LWB','RWB','CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM'))
+    into v_away_defenders, v_away_midfielders, v_away_forwards
+    from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players','[]'::jsonb)) as squad(player);
+
     -- Attack is tested against the opponent's defensive unit; midfield contributes to both phases.
+    -- More forwards increase attacking pressure; extra defenders improve resistance.
+    -- Midfield numbers add control. Effects are deliberately modest and capped.
     v_home_lambda := greatest(0.15, least(3.50,
       1.35 + ((v_home_attack*0.55 + v_home_midfield*0.20 - v_away_defence*0.35 - v_away_goalkeeping*0.25) / 35.0)
-      + ((v_home_midfield-v_away_midfield)/100.0) + 0.10));
+      + ((v_home_midfield-v_away_midfield)/100.0)
+      + ((v_home_forwards-3)*0.055) + ((v_home_midfielders-3)*0.025) - ((v_home_defenders-4)*0.035)
+      - ((v_away_defenders-4)*0.025) - ((v_away_midfielders-3)*0.015) + 0.10));
     v_away_lambda := greatest(0.15, least(3.50,
       1.35 + ((v_away_attack*0.55 + v_away_midfield*0.20 - v_home_defence*0.35 - v_home_goalkeeping*0.25) / 35.0)
-      + ((v_away_midfield-v_home_midfield)/100.0)));
+      + ((v_away_midfield-v_home_midfield)/100.0)
+      + ((v_away_forwards-3)*0.055) + ((v_away_midfielders-3)*0.025) - ((v_away_defenders-4)*0.035)
+      - ((v_home_defenders-4)*0.025) - ((v_home_midfielders-3)*0.015)));
 
     -- Poisson goal distribution.
     v_threshold := exp(-v_home_lambda); v_product := 1; v_goals := 0;
