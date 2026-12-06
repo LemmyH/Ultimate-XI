@@ -442,8 +442,8 @@ if(supabaseClient){
  });
  supabaseClient.auth.onAuthStateChange((_event,session)=>{
   updateAccountState(session);
-  if(session)verifyAdminSession(session);
-  else setAdminState(null,false,'Not signed in.');
+  if(session){verifyAdminSession(session);loadAccountTeams(session);}
+  else{setAdminState(null,false,'Not signed in.');activeTeamUser=null;teamSyncReady=false;readSavedTeams();renderSavedTeams();}
  });
 }else{
  updateAccountState(null,'Could not load Supabase login library. Check your connection and refresh.');
@@ -619,6 +619,42 @@ $('newTeam').onclick=()=>{
 };
 $('reset').onclick=()=>{customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';squad=structuredClone(initial);captain=9;selected=0;$('formation').value='4-3-3';render();$('status').textContent='Original team positions restored.'};
 let savedTeams=[];
+let activeTeamUser=null,teamSyncReady=false,teamSyncBusy=false;
+async function teamRequest(path,options={}){
+ const {data:{session}}=await supabaseClient.auth.getSession();
+ if(!session)throw new Error('Please sign in to manage account teams.');
+ const response=await fetch(SUPABASE_URL+'/rest/v1/'+path,{
+  ...options,
+  headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',...(options.headers||{})}
+ });
+ if(!response.ok){const detail=await response.text();throw new Error('Saved teams request failed ('+response.status+'): '+detail);}
+ if(response.status===204)return null;
+ return response.json();
+}
+function teamPayload(t){return {team_name:t.teamName,formation:t.formation||'4-3-3',captain:t.captain||null,players:t.players};}
+async function loadAccountTeams(session){
+ if(!session?.user?.id||teamSyncBusy)return;
+ teamSyncBusy=true;teamSyncReady=false;
+ try{
+  const rows=await teamRequest('user_teams?select=id,team_name,formation,captain,players,created_at,updated_at&order=created_at.asc');
+  if(activeTeamUser!==session.user.id && rows.length===0 && savedTeams.length){
+   for(const t of savedTeams.slice(0,10)){
+    const payload={...teamPayload(t),user_id:session.user.id};
+    await teamRequest('user_teams',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(payload)});
+   }
+   const migrated=await teamRequest('user_teams?select=id,team_name,formation,captain,players,created_at,updated_at&order=created_at.asc');
+   savedTeams=migrated.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
+   $('status').textContent='Your saved teams have been transferred to your account.';
+  }else{
+   savedTeams=rows.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
+   if(rows.length===0)$('status').textContent='No saved teams on this account yet. Build your team and press Save.';
+   else $('status').textContent='Loaded '+rows.length+' saved team(s) from your account.';
+  }
+  activeTeamUser=session.user.id;teamSyncReady=true;renderSavedTeams();
+ }catch(error){
+  teamSyncReady=false;$('status').textContent='Could not load account teams: '+error.message;
+ }finally{teamSyncBusy=false;}
+}
 function readSavedTeams(){
  try{
   const stored=JSON.parse(localStorage.getItem('ultimateXI_teams')||'null');
@@ -648,29 +684,48 @@ function loadTeam(i){
  customEditing=false;pitch.classList.remove('custom-mode');$('finishCustom').style.display='none';
  render();$('status').textContent='Loaded '+t.teamName+'.';
 }
-function renameTeam(i){
+async function renameTeam(i){
  const t=savedTeams[i];if(!t)return;
  const name=prompt('Enter a new team name:',t.teamName||'');if(name===null)return;
  const clean=name.trim();if(!clean){$('status').textContent='Team name cannot be empty.';return;}
- t.teamName=clean.slice(0,40);if(persistSavedTeams()){renderSavedTeams();$('status').textContent='Team renamed.';}
+ t.teamName=clean.slice(0,40);
+ if(activeTeamUser&&teamSyncReady){
+  try{await teamRequest('user_teams?id=eq.'+encodeURIComponent(t.id),{method:'PATCH',body:JSON.stringify({team_name:t.teamName})});renderSavedTeams();$('status').textContent='Team renamed in your account.';}
+  catch(error){$('status').textContent='Could not rename team: '+error.message;}
+ }else if(persistSavedTeams()){renderSavedTeams();$('status').textContent='Team renamed.';}
 }
-function deleteTeam(i){
+async function deleteTeam(i){
  const t=savedTeams[i];if(!t)return;
  if(!confirm('Delete "'+(t.teamName||'Untitled team')+'"? This cannot be undone.'))return;
- savedTeams.splice(i,1);if(persistSavedTeams()){renderSavedTeams();$('status').textContent='Saved team deleted.';}
+ if(activeTeamUser&&teamSyncReady){
+  try{await teamRequest('user_teams?id=eq.'+encodeURIComponent(t.id),{method:'DELETE'});savedTeams.splice(i,1);renderSavedTeams();$('status').textContent='Saved team deleted from your account.';}
+  catch(error){$('status').textContent='Could not delete team: '+error.message;}
+ }else{savedTeams.splice(i,1);if(persistSavedTeams()){renderSavedTeams();$('status').textContent='Saved team deleted.';}}
 }
-$('save').onclick=()=>{
+$('save').onclick=async()=>{
  const name=$('teamName').value.trim()||'My Ultimate XI';
- const data={id:'team-'+Date.now(),teamName:name.slice(0,40),formation:$('formation').value,captain:squad[captain].name,players:structuredClone(squad)};
+ const data={teamName:name.slice(0,40),formation:$('formation').value,captain:squad[captain]?.name||null,players:structuredClone(squad)};
  const existing=savedTeams.findIndex(t=>(t.teamName||'').toLowerCase()===data.teamName.toLowerCase());
- if(existing>=0){
-  if(!confirm('A team with this name already exists. Update it?'))return;
-  data.id=savedTeams[existing].id;savedTeams[existing]=data;
+ if(existing>=0&&!confirm('A team with this name already exists. Update it?'))return;
+ if(existing<0&&savedTeams.length>=10){$('status').textContent='You have reached the 10-team limit. Delete a saved team before adding another.';return;}
+ if(activeTeamUser){
+  if(!teamSyncReady){$('status').textContent='Your account teams are still loading. Please try again in a moment.';return;}
+  try{
+   if(existing>=0){
+    data.id=savedTeams[existing].id;
+    await teamRequest('user_teams?id=eq.'+encodeURIComponent(data.id),{method:'PATCH',body:JSON.stringify(teamPayload(data))});
+    savedTeams[existing]=data;
+   }else{
+    const rows=await teamRequest('user_teams',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({...teamPayload(data),user_id:activeTeamUser})});
+    data.id=rows[0].id;savedTeams.push(data);
+   }
+   renderSavedTeams();$('status').textContent=data.teamName+' saved to your account ('+savedTeams.length+'/10).';
+  }catch(error){$('status').textContent='Could not save team: '+error.message;}
  }else{
-  if(savedTeams.length>=10){$('status').textContent='You have reached the 10-team limit. Delete a saved team before adding another.';return;}
-  savedTeams.push(data);
+  data.id=existing>=0?savedTeams[existing].id:'team-'+Date.now();
+  if(existing>=0)savedTeams[existing]=data;else savedTeams.push(data);
+  if(persistSavedTeams()){renderSavedTeams();$('status').textContent=data.teamName+' saved on this device ('+savedTeams.length+'/10).';}
  }
- if(persistSavedTeams()){renderSavedTeams();$('status').textContent=data.teamName+' saved on this device ('+savedTeams.length+'/10).';}
 };
 readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase();
 </script>
