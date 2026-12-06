@@ -1375,31 +1375,6 @@
     "rating_notes": "Provisional peak-ability estimate for game balance."
   },
   {
-    "full_name": "Gunnar Nordahl",
-    "display_name": "Gunnar Nordahl",
-    "country": "Sweden",
-    "primary_position": "ST",
-    "preferred_foot": "Right",
-    "playing_era": "Historical and modern",
-    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
-    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
-    "rating_basis": "Peak ability",
-    "ratings": {
-      "pace": 95,
-      "shooting": 97,
-      "passing": 91,
-      "dribbling": 94,
-      "defending": 52,
-      "physical": 94,
-      "goalkeeping": 15,
-      "aerial": 97,
-      "composure": 95,
-      "work_rate": 93,
-      "overall_rating": 96
-    },
-    "rating_notes": "Provisional peak-ability estimate for game balance."
-  },
-  {
     "full_name": "Kurt Hamrin",
     "display_name": "Kurt Hamrin",
     "country": "Sweden",
@@ -1421,31 +1396,6 @@
       "composure": 93,
       "work_rate": 91,
       "overall_rating": 94
-    },
-    "rating_notes": "Provisional peak-ability estimate for game balance."
-  },
-  {
-    "full_name": "Tomas Brolin",
-    "display_name": "Tomas Brolin",
-    "country": "Sweden",
-    "primary_position": "CF",
-    "preferred_foot": "Right",
-    "playing_era": "Historical and modern",
-    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
-    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
-    "rating_basis": "Peak ability",
-    "ratings": {
-      "pace": 89,
-      "shooting": 90,
-      "passing": 85,
-      "dribbling": 88,
-      "defending": 49,
-      "physical": 88,
-      "goalkeeping": 15,
-      "aerial": 85,
-      "composure": 89,
-      "work_rate": 87,
-      "overall_rating": 90
     },
     "rating_notes": "Provisional peak-ability estimate for game balance."
   },
@@ -2350,31 +2300,6 @@
     "rating_notes": "Provisional peak-ability estimate for game balance."
   },
   {
-    "full_name": "Carlos Valderrama",
-    "display_name": "Carlos Valderrama",
-    "country": "Colombia",
-    "primary_position": "CF",
-    "preferred_foot": "Right",
-    "playing_era": "Historical and modern",
-    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
-    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
-    "rating_basis": "Peak ability",
-    "ratings": {
-      "pace": 91,
-      "shooting": 92,
-      "passing": 87,
-      "dribbling": 90,
-      "defending": 50,
-      "physical": 90,
-      "goalkeeping": 15,
-      "aerial": 87,
-      "composure": 91,
-      "work_rate": 89,
-      "overall_rating": 92
-    },
-    "rating_notes": "Provisional peak-ability estimate for game balance."
-  },
-  {
     "full_name": "Arnoldo Iguarán",
     "display_name": "Arnoldo Iguarán",
     "country": "Colombia",
@@ -2496,6 +2421,81 @@
       "composure": 90,
       "work_rate": 88,
       "overall_rating": 91
+    },
+    "rating_notes": "Provisional peak-ability estimate for game balance."
+  },
+  {
+    "full_name": "Sándor Kocsis?",
+    "display_name": "Sándor Kocsis?",
+    "country": "Hungary",
+    "primary_position": "ST",
+    "preferred_foot": "Right",
+    "playing_era": "Historical and modern",
+    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
+    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
+    "rating_basis": "Peak ability",
+    "ratings": {
+      "pace": 69,
+      "shooting": 70,
+      "passing": 65,
+      "dribbling": 68,
+      "defending": 48,
+      "physical": 68,
+      "goalkeeping": 15,
+      "aerial": 70,
+      "composure": 69,
+      "work_rate": 67,
+      "overall_rating": 70
+    },
+    "rating_notes": "Provisional peak-ability estimate for game balance."
+  },
+  {
+    "full_name": "József Takács",
+    "display_name": "József Takács",
+    "country": "Hungary",
+    "primary_position": "ST",
+    "preferred_foot": "Right",
+    "playing_era": "Historical and modern",
+    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
+    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
+    "rating_basis": "Peak ability",
+    "ratings": {
+      "pace": 89,
+      "shooting": 90,
+      "passing": 85,
+      "dribbling": 88,
+      "defending": 48,
+      "physical": 88,
+      "goalkeeping": 15,
+      "aerial": 90,
+      "composure": 89,
+      "work_rate": 87,
+      "overall_rating": 90
+    },
+    "rating_notes": "Provisional peak-ability estimate for game balance."
+  },
+  {
+    "full_name": "György Sárosi",
+    "display_name": "György Sárosi",
+    "country": "Hungary",
+    "primary_position": "CF",
+    "preferred_foot": "Right",
+    "playing_era": "Historical and modern",
+    "biography": "Forward profile for the Ultimate XI all-era player catalogue.",
+    "data_source": "Ultimate XI catalogue research; attribute ratings are in-house game judgements, not official statistics",
+    "rating_basis": "Peak ability",
+    "ratings": {
+      "pace": 92,
+      "shooting": 93,
+      "passing": 88,
+      "dribbling": 91,
+      "defending": 48,
+      "physical": 91,
+      "goalkeeping": 15,
+      "aerial": 93,
+      "composure": 92,
+      "work_rate": 90,
+      "overall_rating": 93
     },
     "rating_notes": "Provisional peak-ability estimate for game balance."
   }
