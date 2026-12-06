@@ -795,6 +795,7 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
   leagueSelect.innerHTML='<option value="">Choose a league…</option>'+privateLeagueRows.map(row=>row.private_leagues?'<option value="'+row.private_leagues.id+'">'+escapeHtml(row.private_leagues.name)+'</option>':'').join('');
   teamSelect.innerHTML='<option value="">Choose a saved team…</option>'+savedTeams.map(team=>'<option value="'+escapeHtml(team.id)+'">'+escapeHtml(team.teamName||'Untitled team')+'</option>').join('');
   if(selectedLeague)leagueSelect.value=selectedLeague;if(selectedTeam)teamSelect.value=selectedTeam;
+  if(leagueSelect.value&&typeof loadLeagueSubmissions==='function')loadLeagueSubmissions(leagueSelect.value);
  }
  async function loadLeagueSubmissions(leagueId){
   const host=document.getElementById('leagueSubmissions');
