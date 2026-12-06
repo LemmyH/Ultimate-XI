@@ -27,10 +27,10 @@
     "rating_notes": "Provisional peak-ability estimate for game balance."
   },
   {
-    "full_name": "Lúcio Flávio?",
-    "display_name": "Lúcio Flávio?",
+    "full_name": "Cris",
+    "display_name": "Cris",
     "country": "Brazil",
-    "date_of_birth": "1978-03-08",
+    "date_of_birth": "1977-06-03",
     "date_of_death": null,
     "primary_position": "CB",
     "preferred_foot": "Right",
@@ -39,17 +39,17 @@
     "data_source": "Ultimate XI catalogue; attribute ratings are in-house game judgements, not official statistics",
     "rating_basis": "Peak ability",
     "ratings": {
-      "pace": 70,
+      "pace": 68,
       "shooting": 48,
-      "passing": 70,
+      "passing": 68,
       "dribbling": 58,
-      "defending": 88,
-      "physical": 90,
+      "defending": 92,
+      "physical": 94,
       "goalkeeping": 15,
-      "aerial": 92,
-      "composure": 86,
-      "work_rate": 88,
-      "overall_rating": 86
+      "aerial": 96,
+      "composure": 88,
+      "work_rate": 90,
+      "overall_rating": 90
     },
     "rating_notes": "Provisional peak-ability estimate for game balance."
   },
