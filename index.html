@@ -645,6 +645,7 @@ async function loadAccountTeams(session){
  try{
   const rows=await teamRequest('user_teams?select=id,team_name,formation,captain,players,created_at,updated_at&order=created_at.asc');
   savedTeams=rows.map(t=>({id:t.id,teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}));
+  if(rows.length)localStorage.setItem('ultimateXI_transfer_backup',JSON.stringify({teams:rows.map(t=>({teamName:t.team_name,formation:t.formation,captain:t.captain,players:t.players}))}));
   activeTeamUser=session.user.id;teamSyncReady=true;renderSavedTeams();
   if(rows.length){
    $('status').textContent='Loaded '+rows.length+' saved team(s) from your account.';
