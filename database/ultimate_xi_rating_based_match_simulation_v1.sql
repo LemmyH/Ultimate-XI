@@ -1,7 +1,6 @@
--- Ultimate XI: rating-based private league match simulation.
--- Run once in the Supabase SQL Editor. Safe to rerun.
--- Future scheduled matches use the average overall rating in each submitted XI.
--- Existing played results are not changed.
+-- Ultimate XI: position- and attribute-based private league match simulation.
+-- Safe to rerun. Existing played results are not changed.
+-- Uses each submitted slot's playerId and position to load the player's attributes.
 
 create or replace function public.simulate_private_league_round(p_league_id uuid)
 returns integer
@@ -15,8 +14,14 @@ declare
   v_round integer;
   v_count integer := 0;
   v_fixture record;
-  v_home_strength numeric;
-  v_away_strength numeric;
+  v_home_attack numeric;
+  v_home_midfield numeric;
+  v_home_defence numeric;
+  v_home_goalkeeping numeric;
+  v_away_attack numeric;
+  v_away_midfield numeric;
+  v_away_defence numeric;
+  v_away_goalkeeping numeric;
   v_home_lambda numeric;
   v_away_lambda numeric;
   v_home_score integer;
@@ -35,76 +40,108 @@ begin
   select min(round_number) into v_round
   from public.private_league_fixtures
   where league_id = p_league_id and status = 'scheduled';
-
   if v_round is null then raise exception 'There are no scheduled matches remaining.'; end if;
 
   for v_fixture in
     select f.id, f.home_user_id, f.away_user_id,
            hs.team_snapshot as home_snapshot,
-           asub.team_snapshot as away_snapshot
+           aus.team_snapshot as away_snapshot
     from public.private_league_fixtures f
     left join public.private_league_submissions hs
       on hs.league_id = f.league_id and hs.user_id = f.home_user_id
-    left join public.private_league_submissions asub
-      on asub.league_id = f.league_id and asub.user_id = f.away_user_id
+    left join public.private_league_submissions aus
+      on aus.league_id = f.league_id and aus.user_id = f.away_user_id
     where f.league_id = p_league_id
       and f.round_number = v_round
       and f.status = 'scheduled'
   loop
-    -- Use the saved overall rating for each player; missing ratings default to 50.
-    select coalesce(avg(
-      case
-        when coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
-        then greatest(1, least(100, (coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating'))::numeric))
-        else 50
-      end
-    ), 50)
-    into v_home_strength
-    from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players', '[]'::jsonb)) as players(player);
+    -- Home XI: calculate separate attack, midfield, defence and goalkeeper strengths.
+    select
+      coalesce(avg(score) filter (where grp = 'FWD'), 50),
+      coalesce(avg(score) filter (where grp = 'MID'), 50),
+      coalesce(avg(score) filter (where grp = 'DEF'), 50),
+      coalesce(avg(score) filter (where grp = 'GK'), 50)
+    into v_home_attack, v_home_midfield, v_home_defence, v_home_goalkeeping
+    from (
+      select
+        case
+          when upper(coalesce(e.player->>'pos','')) = 'GK' then 'GK'
+          when upper(coalesce(e.player->>'pos','')) in ('LB','LCB','CB','RCB','RB','LWB','RWB') then 'DEF'
+          when upper(coalesce(e.player->>'pos','')) in ('CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM') then 'MID'
+          else 'FWD'
+        end as grp,
+        case
+          when upper(coalesce(e.player->>'pos','')) = 'GK' then
+            (coalesce(pa.goalkeeping,50)*0.55 + coalesce(pa.aerial,50)*0.15 + coalesce(pa.composure,50)*0.10 + coalesce(pa.passing,50)*0.10 + coalesce(pa.physical,50)*0.10)
+          when upper(coalesce(e.player->>'pos','')) in ('LB','LCB','CB','RCB','RB','LWB','RWB') then
+            (coalesce(pa.defending,50)*0.35 + coalesce(pa.physical,50)*0.20 + coalesce(pa.aerial,50)*0.15 + coalesce(pa.pace,50)*0.10 + coalesce(pa.composure,50)*0.10 + coalesce(pa.work_rate,50)*0.10)
+          when upper(coalesce(e.player->>'pos','')) in ('CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM') then
+            (coalesce(pa.passing,50)*0.25 + coalesce(pa.dribbling,50)*0.20 + coalesce(pa.work_rate,50)*0.15 + coalesce(pa.composure,50)*0.15 + coalesce(pa.physical,50)*0.10 + coalesce(pa.defending,50)*0.10 + coalesce(pa.shooting,50)*0.05)
+          else
+            (coalesce(pa.shooting,50)*0.30 + coalesce(pa.dribbling,50)*0.20 + coalesce(pa.pace,50)*0.20 + coalesce(pa.composure,50)*0.10 + coalesce(pa.physical,50)*0.10 + coalesce(pa.work_rate,50)*0.05 + coalesce(pa.passing,50)*0.05)
+        end as score
+      from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players','[]'::jsonb)) e(player)
+      left join public.player_attributes pa
+        on pa.player_id = case when coalesce(e.player->>'playerId','') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (e.player->>'playerId')::uuid else null end
+    ) x;
 
-    select coalesce(avg(
-      case
-        when coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
-        then greatest(1, least(100, (coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating'))::numeric))
-        else 50
-      end
-    ), 50)
-    into v_away_strength
-    from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players', '[]'::jsonb)) as players(player);
+    -- Away XI: same attribute model.
+    select
+      coalesce(avg(score) filter (where grp = 'FWD'), 50),
+      coalesce(avg(score) filter (where grp = 'MID'), 50),
+      coalesce(avg(score) filter (where grp = 'DEF'), 50),
+      coalesce(avg(score) filter (where grp = 'GK'), 50)
+    into v_away_attack, v_away_midfield, v_away_defence, v_away_goalkeeping
+    from (
+      select
+        case
+          when upper(coalesce(e.player->>'pos','')) = 'GK' then 'GK'
+          when upper(coalesce(e.player->>'pos','')) in ('LB','LCB','CB','RCB','RB','LWB','RWB') then 'DEF'
+          when upper(coalesce(e.player->>'pos','')) in ('CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM') then 'MID'
+          else 'FWD'
+        end as grp,
+        case
+          when upper(coalesce(e.player->>'pos','')) = 'GK' then
+            (coalesce(pa.goalkeeping,50)*0.55 + coalesce(pa.aerial,50)*0.15 + coalesce(pa.composure,50)*0.10 + coalesce(pa.passing,50)*0.10 + coalesce(pa.physical,50)*0.10)
+          when upper(coalesce(e.player->>'pos','')) in ('LB','LCB','CB','RCB','RB','LWB','RWB') then
+            (coalesce(pa.defending,50)*0.35 + coalesce(pa.physical,50)*0.20 + coalesce(pa.aerial,50)*0.15 + coalesce(pa.pace,50)*0.10 + coalesce(pa.composure,50)*0.10 + coalesce(pa.work_rate,50)*0.10)
+          when upper(coalesce(e.player->>'pos','')) in ('CDM','DM','LDM','RDM','CM','LCM','RCM','LM','RM','CAM') then
+            (coalesce(pa.passing,50)*0.25 + coalesce(pa.dribbling,50)*0.20 + coalesce(pa.work_rate,50)*0.15 + coalesce(pa.composure,50)*0.15 + coalesce(pa.physical,50)*0.10 + coalesce(pa.defending,50)*0.10 + coalesce(pa.shooting,50)*0.05)
+          else
+            (coalesce(pa.shooting,50)*0.30 + coalesce(pa.dribbling,50)*0.20 + coalesce(pa.pace,50)*0.20 + coalesce(pa.composure,50)*0.10 + coalesce(pa.physical,50)*0.10 + coalesce(pa.work_rate,50)*0.05 + coalesce(pa.passing,50)*0.05)
+        end as score
+      from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players','[]'::jsonb)) e(player)
+      left join public.player_attributes pa
+        on pa.player_id = case when coalesce(e.player->>'playerId','') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (e.player->>'playerId')::uuid else null end
+    ) x;
 
-    -- A 10-point strength advantage shifts expected goals by about 0.35.
-    -- Home advantage adds a small boost. Expected goals are kept in a sensible range.
-    v_home_lambda := greatest(0.20, least(3.20, 1.35 + ((v_home_strength - v_away_strength) / 28.0) + 0.12));
-    v_away_lambda := greatest(0.20, least(3.20, 1.35 + ((v_away_strength - v_home_strength) / 28.0)));
+    -- Attack is tested against the opponent's defensive unit; midfield contributes to both phases.
+    v_home_lambda := greatest(0.15, least(3.50,
+      1.35 + ((v_home_attack*0.55 + v_home_midfield*0.20 - v_away_defence*0.35 - v_away_goalkeeping*0.25) / 35.0)
+      + ((v_home_midfield-v_away_midfield)/100.0) + 0.10));
+    v_away_lambda := greatest(0.15, least(3.50,
+      1.35 + ((v_away_attack*0.55 + v_away_midfield*0.20 - v_home_defence*0.35 - v_home_goalkeeping*0.25) / 35.0)
+      + ((v_away_midfield-v_home_midfield)/100.0)));
 
-    -- Draw goals from Poisson distributions (Knuth algorithm).
-    v_threshold := exp(-v_home_lambda);
-    v_product := 1;
-    v_goals := 0;
+    -- Poisson goal distribution.
+    v_threshold := exp(-v_home_lambda); v_product := 1; v_goals := 0;
     loop
-      v_goals := v_goals + 1;
-      v_product := v_product * random();
+      v_goals := v_goals + 1; v_product := v_product * random();
       exit when v_product <= v_threshold;
     end loop;
     v_home_score := least(8, v_goals - 1);
 
-    v_threshold := exp(-v_away_lambda);
-    v_product := 1;
-    v_goals := 0;
+    v_threshold := exp(-v_away_lambda); v_product := 1; v_goals := 0;
     loop
-      v_goals := v_goals + 1;
-      v_product := v_product * random();
+      v_goals := v_goals + 1; v_product := v_product * random();
       exit when v_product <= v_threshold;
     end loop;
     v_away_score := least(8, v_goals - 1);
 
     update public.private_league_fixtures
-    set home_score = v_home_score,
-        away_score = v_away_score,
-        status = 'played',
-        played_at = now()
+    set home_score = v_home_score, away_score = v_away_score,
+        status = 'played', played_at = now()
     where id = v_fixture.id;
-
     v_count := v_count + 1;
   end loop;
 
