@@ -154,6 +154,7 @@ button:active{transform:scale(.98)}
  </div>
  <div id="leagueStatus" class="status" role="status" style="margin-top:10px">Sign in to create or join a private league.</div>
  <div class="field" style="margin-top:12px"><label>Your leagues</label><div id="leagueList" class="player-list"><small class="muted">Your private leagues will appear here.</small></div></div>
+ <div class="field" style="margin-top:12px"><label>League members</label><div id="leagueMembers" class="player-list"><small class="muted">Choose Members on a league to see who has joined.</small></div></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -785,8 +786,17 @@ readSavedTeams();render();renderLibrary();renderSavedTeams();loadPlayerDatabase(
  function renderPrivateLeagues(rows){
   const host=document.getElementById('leagueList');
   if(!rows||!rows.length){host.innerHTML='<small class="muted">You have not joined any private leagues yet.</small>';return;}
-  host.innerHTML=rows.map(row=>{const league=row.private_leagues;if(!league)return '';return '<div class="library-row"><div><strong>'+String(league.name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</strong><span>'+(row.role==='owner'?'League owner':'Member')+' · Invite code: <b>'+league.invite_code+'</b></span></div><button type="button" data-copy-code="'+league.invite_code+'">Copy code</button></div>';}).join('');
+  host.innerHTML=rows.map(row=>{const league=row.private_leagues;if(!league)return '';return '<div class="library-row"><div><strong>'+String(league.name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</strong><span>'+(row.role==='owner'?'League owner':'Member')+' · Invite code: <b>'+league.invite_code+'</b></span></div><div class="row-actions"><button type="button" data-members="'+league.id+'">Members</button><button type="button" data-copy-code="'+league.invite_code+'">Copy code</button></div></div>';}).join('');
   host.querySelectorAll('[data-copy-code]').forEach(button=>button.addEventListener('click',async()=>{const code=button.dataset.copyCode;try{await navigator.clipboard.writeText(code);document.getElementById('leagueStatus').textContent='Invite code copied: '+code;}catch(e){document.getElementById('leagueStatus').textContent='Invite code: '+code;}}));
+  host.querySelectorAll('[data-members]').forEach(button=>button.addEventListener('click',()=>loadLeagueMembers(button.dataset.members)));
+ }
+ async function loadLeagueMembers(leagueId){
+  const host=document.getElementById('leagueMembers');
+  host.innerHTML='<small class="muted">Loading members…</small>';
+  try{
+   const members=await leagueRequest('private_league_members?select=user_id,role,joined_at&league_id=eq.'+encodeURIComponent(leagueId)+'&order=joined_at.asc');
+   host.innerHTML=members.length?members.map((member,index)=>'<div class="library-row"><div><strong>'+(member.role==='owner'?'League owner':'Member '+(index+1))+'</strong><span>'+member.user_id.slice(0,8)+'…</span></div><span class="muted">'+(member.role==='owner'?'Owner':'Joined')+'</span></div>').join(''):'<small class="muted">No members found.</small>';
+  }catch(error){host.innerHTML='<small class="muted">Could not load members: '+escapeHtml(error.message)+'</small>';}
  }
  async function loadPrivateLeagues(){
   const status=document.getElementById('leagueStatus');
