@@ -177,7 +177,7 @@ begin
 
   insert into public.private_league_members(league_id, user_id, role)
   values (v_league.id, v_user_id, 'member')
-  on conflict (league_id, user_id) do nothing;
+  on conflict on constraint private_league_members_pkey do nothing;
 
   return query
     select v_league.id, v_league.name, m.role
