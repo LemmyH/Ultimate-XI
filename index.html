@@ -156,6 +156,8 @@ button:active{transform:scale(.98)}
  </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+</script>
+<script>
 // Private league screens: account-backed through the secure Supabase RPCs.
 async function leagueRequest(path, options={}){
  const {data:{session}}=await supabaseClient.auth.getSession();
@@ -222,8 +224,7 @@ document.getElementById('leagueRefresh').addEventListener('click',async()=>{
  const session=(await supabaseClient.auth.getSession()).data.session;
  await loadPrivateLeagues(session);
 });
-\n</script>
-<script>
+\n
 const initial=[
  {name:"Manuel Neuer",pos:"GK",x:50,y:91},
  {name:"Roberto Carlos",pos:"LB",x:15,y:73},
