@@ -114,7 +114,7 @@ button:active{transform:scale(.98)}
   <div class="field"><label for="captain">Captain</label><select id="captain"></select></div>
   <div class="field"><label for="selected">Selected player</label><select id="selected"></select></div>
   <div class="field"><label for="playerName">Player name</label><input id="playerName" maxlength="40"></div>
-  <div class="field"><label>Player attributes</label><div id="playerProfile" class="attribute-card"><small class="muted">Select a player from the database to view their rating and attributes.</small></div></div>
+  <div class="field"><label>Player information</label><div id="playerProfile" class="attribute-card"><small class="muted">Select a player from the database to view their details.</small></div></div>
   <div class="field"><label for="playerPosition">Position label</label><select id="playerPosition">
     <option>GK</option><option>RB</option><option>RCB</option><option>CB</option><option>LCB</option><option>LB</option><option>RWB</option><option>LWB</option><option>CDM</option><option>LDM</option><option>RDM</option><option>CM</option><option>LCM</option><option>RCM</option><option>CAM</option><option>RM</option><option>LM</option><option>RW</option><option>LW</option><option>CF</option><option>ST</option>
   </select></div>
@@ -420,7 +420,7 @@ const pitch=document.getElementById('pitch'), $=id=>document.getElementById(id);
 function renderLibrary(){
  const query=$('playerSearch').value.trim().toLowerCase(), group=$('positionFilter').value;
  const matches=playerDatabase.filter(p=>(group==='ALL'||p.group===group)&&(!query||(p.name+' '+p.pos).toLowerCase().includes(query)));
- $('libraryList').innerHTML=matches.length?matches.map(p=>`<div class="library-row"><div><strong>${escapeHtml(p.name)}${p.rating?` <b class="rating-pill">${p.rating.overall_rating} OVR</b>`:' <b class="rating-pill">Unrated</b>'}</strong><span>${escapeHtml(p.pos)}</span></div><div class="row-actions"><button data-view="${escapeHtml(p.id)}">View</button><button data-player="${escapeHtml(p.name)}">Add</button></div></div>`).join(''):'<small class="muted">No matching players found.</small>';
+ $('libraryList').innerHTML=matches.length?matches.map(p=>`<div class="library-row"><div><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(p.pos)}</span></div><div class="row-actions"><button data-view="${escapeHtml(p.id)}">View</button><button data-player="${escapeHtml(p.name)}">Add</button></div></div>`).join(''):'<small class="muted">No matching players found.</small>';
  $('libraryList').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>addDatabasePlayer(b.dataset.player));
  $('libraryList').querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>openPlayerProfile(b.dataset.view));
 }
@@ -454,14 +454,12 @@ function openPlayerProfile(id){
  const country=countryDatabase.find(x=>String(x.id)===String(p.country_id));
  const careers=careerDatabase.filter(x=>String(x.player_id)===String(p.id));
  const honours=honourDatabase.filter(x=>String(x.player_id)===String(p.id));
- const r=p.rating;
- const ageDate=p.date_of_death||new Date().toISOString().slice(0,10);const age=p.date_of_birth?Math.floor((new Date(ageDate+'T00:00:00').getTime()-new Date(p.date_of_birth+'T00:00:00').getTime())/31557600000):null;const ageLabel=p.date_of_death?'Age at death':'Age';
+ const ageDate=p.date_of_death||new Date().toISOString().slice(0,10);const age=p.date_of_birth?Math.floor((new Date(ageDate+'T00:00:00').getTime()-new Date(p.date_of_birth+'T00:00:00').getTime())/31557600000):null;
  $('profileTitle').textContent=p.name;
  const careerHtml=careers.length?careers.map(x=>`<div class="career-row"><strong>${escapeHtml(x.club_name||'Club not recorded')}</strong><div class="muted">${x.start_year||'?'} – ${x.end_year||'Present'}${x.is_loan?' · Loan':''}</div><div>${[x.appearances!=null?x.appearances+' apps':null,x.goals!=null?x.goals+' goals':null,x.assists!=null?x.assists+' assists':null].filter(Boolean).join(' · ')}</div>${x.competition_or_level?'<small class="muted">'+escapeHtml(x.competition_or_level)+'</small>':''}</div>`).join(''):'<small class="muted">No career history has been added yet.</small>';
  const honoursHtml=honours.length?honours.map(x=>`<div class="honour-row"><strong>${escapeHtml(x.honour_name)}</strong><div class="muted">${escapeHtml([x.season_or_year,x.awarding_body].filter(Boolean).join(' · '))}</div></div>`).join(''):'<small class="muted">No honours have been added yet.</small>';
- const attrs=r?[['Pace',r.pace],['Shooting',r.shooting],['Passing',r.passing],['Dribbling',r.dribbling],['Defending',r.defending],['Physical',r.physical],['Goalkeeping',r.goalkeeping],['Aerial',r.aerial],['Composure',r.composure],['Work rate',r.work_rate]].map(([n,v])=>`<div class="attribute-item"><div class="attribute-label"><span>${n}</span><b>${v}</b></div><div class="attribute-track"><div class="attribute-fill" style="width:${Math.max(0,Math.min(100,Number(v)||0))}%"></div></div></div>`).join(''):'<small class="muted">No attribute ratings recorded.</small>';
  $('fullProfile').innerHTML=`
-  <div class="profile-section"><div class="profile-top"><div><h3 style="margin:0 0 5px">${escapeHtml(p.name)}</h3><span class="muted">${escapeHtml(p.playing_era||'Era not recorded')}</span></div>${r?'<span class="rating-pill">'+r.overall_rating+' OVR</span>':'<span class="rating-pill">Unrated</span>'}</div>
+  <div class="profile-section"><div class="profile-top"><div><h3 style="margin:0 0 5px">${escapeHtml(p.name)}</h3><span class="muted">${escapeHtml(p.playing_era||'Era not recorded')}</span></div></div>
    <div class="profile-meta" style="margin-top:12px">
     <div><small>Nationality</small><strong>${escapeHtml((country?.flag_emoji?country.flag_emoji+' ':'')+(country?.name||'Not recorded'))}</strong></div>
     <div><small>Date of birth</small><strong>${formatDate(p.date_of_birth)}${age!==null?' · '+age+' years old'+(p.date_of_death?' at death':''):''}</strong></div>
@@ -469,7 +467,6 @@ function openPlayerProfile(id){
     <div><small>Preferred foot</small><strong>${escapeHtml(p.preferred_foot||'Not recorded')}</strong></div>
    </div>${p.biography?'<p style="line-height:1.5">'+escapeHtml(p.biography)+'</p>':''}
   </div>
-  <div class="profile-section"><strong>Attributes</strong><div class="attribute-grid" style="margin-top:9px">${attrs}</div>${r?.rating_basis?'<small class="muted">Rating basis: '+escapeHtml(r.rating_basis)+'</small>':''}</div>
   <div class="profile-section"><strong>Career history</strong>${careerHtml}</div>
   <div class="profile-section"><strong>Honours</strong>${honoursHtml}</div>
   ${p.data_source?'<div class="profile-section"><small class="muted">Data source: '+escapeHtml(p.data_source)+(p.source_url?' · <a href="'+escapeHtml(p.source_url)+'" target="_blank" rel="noopener" style="color:var(--accent)">Source link</a>':'')+'</small></div>':''}
@@ -483,11 +480,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlayerProfile()
 
 function renderPlayerProfile(){
  const slot=squad[selected],player=playerDatabase.find(p=>p.id===slot.playerId)||playerDatabase.find(p=>p.name===slot.name);
- const r=player?.rating;
- if(!player){$('playerProfile').innerHTML='<small class="muted">No database profile selected for this slot yet. Add a player from the live database to see their rating and attributes.</small>';return;}
- if(!r){$('playerProfile').innerHTML='<div class="attribute-head"><strong>'+escapeHtml(player.name)+'</strong><span class="rating-pill">Unrated</span></div><small class="muted">This player has no attribute record yet.</small>';return;}
- const attrs=[['Pace',r.pace],['Shooting',r.shooting],['Passing',r.passing],['Dribbling',r.dribbling],['Defending',r.defending],['Physical',r.physical],['Goalkeeping',r.goalkeeping],['Aerial',r.aerial],['Composure',r.composure],['Work rate',r.work_rate]];
- $('playerProfile').innerHTML='<div class="attribute-head"><strong>'+escapeHtml(player.name)+'</strong><span class="rating-pill">'+r.overall_rating+' OVR</span></div><div class="attribute-grid">'+attrs.map(([label,value])=>'<div class="attribute-item"><div class="attribute-label"><span>'+label+'</span><b>'+value+'</b></div><div class="attribute-track"><div class="attribute-fill" style="width:'+value+'%"></div></div></div>').join('')+'</div>';
+ if(!player){$('playerProfile').innerHTML='<small class="muted">No database profile selected for this slot yet. Add a player from the live database to see their player information.</small>';return;}
+ const country=countryDatabase.find(x=>String(x.id)===String(player.country_id));
+ $('playerProfile').innerHTML='<div class="attribute-head"><strong>'+escapeHtml(player.name)+'</strong></div><small class="muted">'+escapeHtml(player.primary_position||'Position not recorded')+(country?' · '+escapeHtml(country.name):'')+'</small>';
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function selectPlayer(i){selected=i;$('selected').value=i;render();}
