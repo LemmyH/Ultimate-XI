@@ -51,6 +51,11 @@ button:active{transform:scale(.98)}
     <div class="field"><label for="accountEmail">Email address</label><input id="accountEmail" type="email" autocomplete="email" placeholder="Your email address"></div>
     <div class="field"><label for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="new-password" minlength="6" placeholder="At least 6 characters"></div>
     <div class="actions"><button id="accountSignIn" class="primary">Sign in</button><button id="accountSignUp">Create account</button></div>
+    <button id="accountForgotPassword" type="button" style="justify-self:start;padding:4px 0;border:0;background:transparent;color:var(--accent);text-decoration:underline">Forgot password?</button>
+  </div>
+  <div id="accountRecoveryForm" style="display:none;gap:9px;margin-top:12px">
+    <div class="field"><label for="accountNewPassword">New password</label><input id="accountNewPassword" type="password" autocomplete="new-password" minlength="6" placeholder="Choose a new password"></div>
+    <button id="accountUpdatePassword" class="primary">Save new password</button>
   </div>
   <div id="accountStatus" class="status" style="margin-top:10px" role="status">Not signed in.</div>
 </section>
@@ -414,6 +419,25 @@ document.getElementById('accountSignIn').onclick=async()=>{
  updateAccountState(data.session,'Signed in successfully.');
  await verifyAdminSession(data.session);
 };
+document.getElementById('accountForgotPassword').onclick=async()=>{
+ const email=document.getElementById('accountEmail').value.trim();
+ const status=document.getElementById('accountStatus');
+ if(!email){status.textContent='Enter your account email address first.';return;}
+ if(!supabaseClient){status.textContent='Login service did not load. Refresh and try again.';return;}
+ status.textContent='Sending password reset email…';
+ const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
+ status.textContent=error?'Could not send reset email: '+error.message:'Password reset email sent. Check your inbox, then open the link on this device.';
+};
+document.getElementById('accountUpdatePassword').onclick=async()=>{
+ const password=document.getElementById('accountNewPassword').value;
+ const status=document.getElementById('accountStatus');
+ if(password.length<6){status.textContent='Choose a password with at least 6 characters.';return;}
+ const {error}=await supabaseClient.auth.updateUser({password});
+ if(error){status.textContent='Could not update password: '+error.message;return;}
+ document.getElementById('accountRecoveryForm').style.display='none';
+ document.getElementById('accountNewPassword').value='';
+ updateAccountState((await supabaseClient.auth.getSession()).data.session,'Password updated. You can now sign in with your new password.');
+};
 document.getElementById('accountSignOut').onclick=async()=>{
  if(supabaseClient)await supabaseClient.auth.signOut();
  updateAccountState(null,'You have signed out.');
@@ -442,6 +466,12 @@ if(supabaseClient){
   if(data.session)loadAccountTeams(data.session);
  });
  supabaseClient.auth.onAuthStateChange(async(_event,session)=>{
+  if(_event==='PASSWORD_RECOVERY'){
+   document.getElementById('accountPanel').style.display='block';
+   document.getElementById('accountAuthForm').style.display='none';
+   document.getElementById('accountRecoveryForm').style.display='grid';
+   document.getElementById('accountStatus').textContent='Choose a new password for your account.';
+  }
   if(_event==='SIGNED_OUT'&&activeTeamUser&&teamSyncReady){
    try{
     const rows=await teamRequest('user_teams?select=team_name,formation,captain,players&order=created_at.asc');
