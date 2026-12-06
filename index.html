@@ -60,7 +60,7 @@ button:active{transform:scale(.98)}
     <div class="field"><label for="adminDisplayName">Display name</label><input id="adminDisplayName" maxlength="80" placeholder="Name shown in the game"></div>
     <div class="library-tools">
       <div class="field"><label for="adminPosition">Main position</label><select id="adminPosition"><option>GK</option><option>RB</option><option>RWB</option><option>RCB</option><option>CB</option><option>LCB</option><option>LB</option><option>LWB</option><option>CDM</option><option>DM</option><option>RDM</option><option>LDM</option><option>RCM</option><option>CM</option><option>LCM</option><option>RM</option><option>LM</option><option>CAM</option><option>RW</option><option>LW</option><option>CF</option><option>ST</option></select></div>
-      <div class="field"><label for="adminCountry">Country</label><select id="adminCountry"><option value="">Not set</option></select></div>
+      <div class="field"><label for="adminCountry">Country</label><select id="adminCountry"><option value="">Not set</option></select><div style="display:flex;gap:6px"><input id="adminNewCountry" placeholder="Add missing country" maxlength="80"><button id="adminAddCountry" type="button">Add</button></div></div>
     </div>
     <div class="library-tools">
       <div class="field"><label for="adminDob">Date of birth</label><input id="adminDob" type="date"></div>
@@ -174,6 +174,22 @@ function fillAdminCountryOptions(){
  const el=document.getElementById('adminCountry');
  el.innerHTML='<option value="">Not set</option>'+countryDatabase.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
 }
+async function addAdminCountry(){
+ if(!adminSession){document.getElementById('adminStatus').textContent='Please sign in as an administrator first.';return;}
+ const input=document.getElementById('adminNewCountry');
+ const name=input.value.trim();
+ if(!name){document.getElementById('adminStatus').textContent='Enter a country name first.';return;}
+ const existing=countryDatabase.find(c=>c.name.toLowerCase()===name.toLowerCase());
+ if(existing){fillAdminCountryOptions();document.getElementById('adminCountry').value=existing.id;input.value='';document.getElementById('adminStatus').textContent=name+' is already in the country list and has been selected.';return;}
+ document.getElementById('adminStatus').textContent='Adding country…';
+ const response=await fetch(SUPABASE_URL+'/rest/v1/countries',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+adminSession.access_token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({name,iso2:null,flag_emoji:null})});
+ if(!response.ok){document.getElementById('adminStatus').textContent='Could not add country: '+await response.text();return;}
+ const rows=await response.json();const country=rows?.[0];
+ if(!country){document.getElementById('adminStatus').textContent='Country was added, but its record could not be read. Refresh the page.';return;}
+ countryDatabase.push(country);fillAdminCountryOptions();document.getElementById('adminCountry').value=country.id;input.value='';
+ document.getElementById('adminStatus').textContent=name+' added and selected. You can now save the player.';
+}
+document.getElementById('adminAddCountry').onclick=addAdminCountry;
 function refreshAdminPlayerOptions(){
  const el=document.getElementById('adminPlayerSelect'),current=el.value;
  el.innerHTML='<option value="">Choose a player…</option>'+playerDatabase.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join('');
