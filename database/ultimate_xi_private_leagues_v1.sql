@@ -50,12 +50,12 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $member_check$
   select exists (
     select 1 from public.private_league_members m
     where m.league_id = p_league_id and m.user_id = auth.uid()
   );
-$;
+$member_check$;
 revoke all on function public.is_private_league_member(uuid) from public;
 grant execute on function public.is_private_league_member(uuid) to authenticated;
 
