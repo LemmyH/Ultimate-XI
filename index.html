@@ -53,6 +53,33 @@ button:active{transform:scale(.98)}
     <button id="adminSignIn" class="primary">Sign in</button>
   </div>
   <div id="adminStatus" class="status" style="margin-top:10px" role="status">Not signed in.</div>
+  <div id="adminTools" style="display:none;margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+    <h3 style="margin:0 0 10px">Player catalogue manager</h3>
+    <div class="field"><label for="adminPlayerSelect">Edit an existing player</label><select id="adminPlayerSelect"><option value="">Choose a player…</option></select></div>
+    <div class="field"><label for="adminPlayerName">Full name</label><input id="adminPlayerName" maxlength="100" placeholder="e.g. Lev Yashin"></div>
+    <div class="field"><label for="adminDisplayName">Display name</label><input id="adminDisplayName" maxlength="80" placeholder="Name shown in the game"></div>
+    <div class="library-tools">
+      <div class="field"><label for="adminPosition">Main position</label><select id="adminPosition"><option>GK</option><option>RB</option><option>RWB</option><option>RCB</option><option>CB</option><option>LCB</option><option>LB</option><option>LWB</option><option>CDM</option><option>DM</option><option>RDM</option><option>LDM</option><option>RCM</option><option>CM</option><option>LCM</option><option>RM</option><option>LM</option><option>CAM</option><option>RW</option><option>LW</option><option>CF</option><option>ST</option></select></div>
+      <div class="field"><label for="adminCountry">Country</label><select id="adminCountry"><option value="">Not set</option></select></div>
+    </div>
+    <div class="library-tools">
+      <div class="field"><label for="adminDob">Date of birth</label><input id="adminDob" type="date"></div>
+      <div class="field"><label for="adminDod">Date of death</label><input id="adminDod" type="date"></div>
+    </div>
+    <div class="library-tools">
+      <div class="field"><label for="adminFoot">Preferred foot</label><select id="adminFoot"><option value="">Not recorded</option><option>Left</option><option>Right</option><option>Both</option></select></div>
+      <div class="field"><label for="adminEra">Playing era</label><input id="adminEra" placeholder="e.g. 1990s–2000s"></div>
+    </div>
+    <div class="field"><label for="adminBiography">Biography</label><textarea id="adminBiography" rows="3" style="width:100%;background:#101714;color:#f4f7f5;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit"></textarea></div>
+    <h4 style="margin:12px 0 6px">Player ratings (1–100)</h4>
+    <div class="library-tools">
+      <div class="field"><label for="rateOverall">Overall</label><input id="rateOverall" type="number" min="1" max="100" value="50"></div>
+      <div class="field"><label for="rateBasis">Rating basis</label><select id="rateBasis"><option>Peak ability</option><option>Career ability</option><option>Current ability</option></select></div>
+    </div>
+    <div class="attribute-grid" id="adminRatingFields"></div>
+    <div class="actions" style="margin-top:12px"><button id="adminNewPlayer">Clear / new player</button><button id="adminSavePlayer" class="primary">Save player</button></div>
+    <small class="muted">New records are saved as inactive until reviewed and activated. Saving an existing player updates their profile and ratings.</small>
+  </div>
 </section>
 <div class="layout">
 <section class="panel">
@@ -119,6 +146,9 @@ const layouts={
 };
 const SUPABASE_URL="https://fetwyxqvyopvrnmfiuoz.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_bBoGbQ2oai2v4tXpaJ05uA_vDSTCVCC";
+const adminRatingNames=['pace','shooting','passing','dribbling','defending','physical','goalkeeping','aerial','composure','work_rate'];
+const adminRatingLabels=['Pace','Shooting','Passing','Dribbling','Defending','Physical','Goalkeeping','Aerial','Composure','Work rate'];
+let editingPlayerId=null;
 const supabaseClient = window.supabase?.createClient
  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
  : null;
@@ -136,8 +166,92 @@ const adminPanel=document.getElementById('adminPanel');
 document.getElementById('adminLoginToggle').onclick=()=>{
  adminPanel.style.display=adminPanel.style.display==='none'?'block':'none';
 };
+function buildAdminRatingFields(){
+ const host=document.getElementById('adminRatingFields');
+ host.innerHTML=adminRatingNames.map((key,i)=>'<div class="field"><label for="rate_'+key+'">'+adminRatingLabels[i]+'</label><input id="rate_'+key+'" type="number" min="1" max="100" value="'+(key==='goalkeeping'?50:50)+'"></div>').join('');
+}
+function fillAdminCountryOptions(){
+ const el=document.getElementById('adminCountry');
+ el.innerHTML='<option value="">Not set</option>'+countryDatabase.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+}
+function refreshAdminPlayerOptions(){
+ const el=document.getElementById('adminPlayerSelect'),current=el.value;
+ el.innerHTML='<option value="">Choose a player…</option>'+playerDatabase.map(p=>'<option value="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</option>').join('');
+ if(current)el.value=current;
+}
+function clearAdminPlayerForm(){
+ editingPlayerId=null;
+ ['adminPlayerName','adminDisplayName','adminDob','adminDod','adminEra','adminBiography'].forEach(id=>document.getElementById(id).value='');
+ document.getElementById('adminPosition').value='GK';document.getElementById('adminCountry').value='';document.getElementById('adminFoot').value='';
+ document.getElementById('rateOverall').value=50;document.getElementById('rateBasis').value='Peak ability';
+ adminRatingNames.forEach(k=>document.getElementById('rate_'+k).value=50);
+ document.getElementById('adminPlayerSelect').value='';
+ document.getElementById('adminSavePlayer').textContent='Save new player';
+}
+function loadAdminPlayer(id){
+ const p=playerDatabase.find(x=>x.id===id);if(!p)return;
+ editingPlayerId=p.id;
+ document.getElementById('adminPlayerName').value=p.full_name||p.name;
+ document.getElementById('adminDisplayName').value=p.display_name||'';
+ document.getElementById('adminPosition').value=p.primary_position||'GK';
+ document.getElementById('adminCountry').value=p.country_id||'';
+ document.getElementById('adminDob').value=p.date_of_birth||'';
+ document.getElementById('adminDod').value=p.date_of_death||'';
+ document.getElementById('adminFoot').value=p.preferred_foot||'';
+ document.getElementById('adminEra').value=p.playing_era||'';
+ document.getElementById('adminBiography').value=p.biography||'';
+ const r=p.rating;
+ document.getElementById('rateOverall').value=r?.overall_rating||50;
+ document.getElementById('rateBasis').value=r?.rating_basis||'Peak ability';
+ adminRatingNames.forEach(k=>document.getElementById('rate_'+k).value=r?.[k]??50);
+ document.getElementById('adminSavePlayer').textContent='Update player';
+}
+async function saveAdminPlayer(){
+ if(!adminSession){document.getElementById('adminStatus').textContent='Please sign in as an administrator first.';return;}
+ const full_name=document.getElementById('adminPlayerName').value.trim();
+ if(!full_name){document.getElementById('adminStatus').textContent='Enter the player full name.';return;}
+ const number=id=>{const n=Number(document.getElementById(id).value);return Number.isInteger(n)&&n>=1&&n<=100?n:null;};
+ const overall=number('rateOverall');
+ const ratings={};adminRatingNames.forEach(k=>ratings[k]=number('rate_'+k));
+ if(overall===null||Object.values(ratings).some(v=>v===null)){document.getElementById('adminStatus').textContent='All ratings must be whole numbers from 1 to 100.';return;}
+ const playerPayload={
+  full_name,display_name:document.getElementById('adminDisplayName').value.trim()||null,
+  primary_position:document.getElementById('adminPosition').value,
+  country_id:document.getElementById('adminCountry').value||null,
+  date_of_birth:document.getElementById('adminDob').value||null,
+  date_of_death:document.getElementById('adminDod').value||null,
+  preferred_foot:document.getElementById('adminFoot').value||null,
+  playing_era:document.getElementById('adminEra').value.trim()||null,
+  biography:document.getElementById('adminBiography').value.trim()||null,
+  is_active:false
+ };
+ document.getElementById('adminStatus').textContent='Saving player…';
+ let playerId=editingPlayerId;
+ let response;
+ if(playerId){
+  response=await fetch(SUPABASE_URL+'/rest/v1/players?id=eq.'+encodeURIComponent(playerId),{method:'PATCH',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+adminSession.access_token,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(playerPayload)});
+ }else{
+  response=await fetch(SUPABASE_URL+'/rest/v1/players',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+adminSession.access_token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(playerPayload)});
+ }
+ if(!response.ok){document.getElementById('adminStatus').textContent='Player save failed: '+await response.text();return;}
+ if(!playerId){const rows=await response.json();playerId=rows?.[0]?.id;}
+ const ratingPayload={player_id:playerId,...ratings,overall_rating:overall,rating_basis:document.getElementById('rateBasis').value};
+ const ratingResponse=await fetch(SUPABASE_URL+'/rest/v1/player_attributes?on_conflict=player_id',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+adminSession.access_token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(ratingPayload)});
+ if(!ratingResponse.ok){document.getElementById('adminStatus').textContent='Player profile saved, but rating save failed: '+await ratingResponse.text();return;}
+ await loadPlayerDatabase();
+ fillAdminCountryOptions();refreshAdminPlayerOptions();
+ document.getElementById('adminPlayerSelect').value=playerId;
+ document.getElementById('adminStatus').textContent=(editingPlayerId?'Updated ':'Added ')+full_name+'. The player remains inactive until approved.';
+ loadAdminPlayer(playerId);
+}
+document.getElementById('adminPlayerSelect').onchange=e=>{if(e.target.value)loadAdminPlayer(e.target.value);else clearAdminPlayerForm();};
+document.getElementById('adminNewPlayer').onclick=clearAdminPlayerForm;
+document.getElementById('adminSavePlayer').onclick=saveAdminPlayer;
+buildAdminRatingFields();
 function setAdminState(session,isAdmin,message){
  adminSession=session||null;
+ document.getElementById('adminTools').style.display=session&&isAdmin?'block':'none';
+ if(session&&isAdmin){fillAdminCountryOptions();refreshAdminPlayerOptions();}
  document.getElementById('adminLoginForm').style.display=session?'none':'grid';
  document.getElementById('adminLogout').style.display=session?'inline-block':'none';
  document.getElementById('adminStatus').textContent=message;
