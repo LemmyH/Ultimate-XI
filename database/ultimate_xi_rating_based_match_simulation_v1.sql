@@ -55,7 +55,7 @@ begin
     select coalesce(avg(
       case
         when coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
-        then greatest(1, least(100, (coalesce(p->'rating'->>'overall_rating', p->>'overall_rating', p->'ratings'->>'overall_rating'))::numeric))
+        then greatest(1, least(100, (coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating'))::numeric))
         else 50
       end
     ), 50)
@@ -64,8 +64,8 @@ begin
 
     select coalesce(avg(
       case
-        when coalesce(p->'rating'->>'overall_rating', p->>'overall_rating', p->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
-        then greatest(1, least(100, (coalesce(p->'rating'->>'overall_rating', p->>'overall_rating', p->'ratings'->>'overall_rating'))::numeric))
+        when coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
+        then greatest(1, least(100, (coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating'))::numeric))
         else 50
       end
     ), 50)
