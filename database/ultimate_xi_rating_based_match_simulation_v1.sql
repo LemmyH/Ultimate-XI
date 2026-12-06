@@ -1,5 +1,8 @@
 -- Ultimate XI: position- and attribute-based private league match simulation.
 -- Safe to rerun. Existing played results are not changed.
+
+alter table public.private_league_fixtures
+  add column if not exists match_report jsonb;
 -- Uses each submitted slot's playerId and position to load the player's attributes.
 
 create or replace function public.simulate_private_league_round(p_league_id uuid)
@@ -35,6 +38,16 @@ declare
   v_product numeric;
   v_threshold numeric;
   v_goals integer;
+  v_report jsonb;
+  v_events jsonb;
+  v_event_team text;
+  v_goal_index integer;
+  v_player_name text;
+  v_assist_name text;
+  v_motm_name text;
+  v_home_shots integer;
+  v_away_shots integer;
+  v_home_possession integer;
 begin
   if v_user_id is null then raise exception 'You must be signed in.'; end if;
 
@@ -165,8 +178,72 @@ begin
     end loop;
     v_away_score := least(8, v_goals - 1);
 
+    -- Build a lightweight match report using the submitted player names.
+    v_events := '[]'::jsonb;
+    if v_home_score > 0 then
+      for v_goal_index in 1..v_home_score loop
+        select coalesce(player->>'name', player->>'playerName', 'Home player')
+          into v_player_name
+        from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players','[]'::jsonb)) as squad(player)
+        where upper(coalesce(player->>'pos','')) <> 'GK'
+        order by random() limit 1;
+        select coalesce(player->>'name', player->>'playerName', 'Teammate')
+          into v_assist_name
+        from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players','[]'::jsonb)) as squad(player)
+        where upper(coalesce(player->>'pos','')) <> 'GK'
+          and coalesce(player->>'name', player->>'playerName','') <> coalesce(v_player_name,'')
+        order by random() limit 1;
+        v_events := v_events || jsonb_build_array(jsonb_build_object(
+          'minute', 1 + floor(random()*90)::integer,
+          'team', 'home', 'type', 'goal',
+          'player', coalesce(v_player_name,'Home player'),
+          'assist', case when random() < 0.78 then coalesce(v_assist_name,'') else null end
+        ));
+      end loop;
+    end if;
+    if v_away_score > 0 then
+      for v_goal_index in 1..v_away_score loop
+        select coalesce(player->>'name', player->>'playerName', 'Away player')
+          into v_player_name
+        from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players','[]'::jsonb)) as squad(player)
+        where upper(coalesce(player->>'pos','')) <> 'GK'
+        order by random() limit 1;
+        select coalesce(player->>'name', player->>'playerName', 'Teammate')
+          into v_assist_name
+        from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players','[]'::jsonb)) as squad(player)
+        where upper(coalesce(player->>'pos','')) <> 'GK'
+          and coalesce(player->>'name', player->>'playerName','') <> coalesce(v_player_name,'')
+        order by random() limit 1;
+        v_events := v_events || jsonb_build_array(jsonb_build_object(
+          'minute', 1 + floor(random()*90)::integer,
+          'team', 'away', 'type', 'goal',
+          'player', coalesce(v_player_name,'Away player'),
+          'assist', case when random() < 0.78 then coalesce(v_assist_name,'') else null end
+        ));
+      end loop;
+    end if;
+
+    v_home_shots := greatest(v_home_score, v_home_score + 2 + floor(random()*9)::integer);
+    v_away_shots := greatest(v_away_score, v_away_score + 2 + floor(random()*9)::integer);
+    v_home_possession := 35 + floor(random()*31)::integer;
+
+    select coalesce(player->>'name', player->>'playerName', 'Home player')
+      into v_motm_name
+    from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players','[]'::jsonb) ||
+                              coalesce(v_fixture.away_snapshot->'players','[]'::jsonb)) as squad(player)
+    where upper(coalesce(player->>'pos','')) <> 'GK'
+    order by random() limit 1;
+
+    v_report := jsonb_build_object(
+      'home', jsonb_build_object('shots',v_home_shots,'possession',v_home_possession),
+      'away', jsonb_build_object('shots',v_away_shots,'possession',100-v_home_possession),
+      'events', v_events,
+      'man_of_the_match', coalesce(v_motm_name,'Not available')
+    );
+
     update public.private_league_fixtures
     set home_score = v_home_score, away_score = v_away_score,
+        match_report = v_report,
         status = 'played', played_at = now()
     where id = v_fixture.id;
     v_count := v_count + 1;
