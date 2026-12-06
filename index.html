@@ -83,7 +83,7 @@ button:active{transform:scale(.98)}
       <h3 style="margin:0 0 6px">Bulk player importer</h3>
       <p class="muted" style="font-size:12px;margin:0 0 8px">Import multiple player profiles and ratings together. Countries are created automatically. Existing players are skipped to protect edits. New players remain inactive.</p>
       <div class="field"><label for="bulkPlayerJson">Player batch JSON</label><textarea id="bulkPlayerJson" rows="8" spellcheck="false" style="width:100%;background:#101714;color:#f4f7f5;border:1px solid var(--line);border-radius:9px;padding:10px;font:12px ui-monospace,monospace" placeholder='Paste a JSON array of player records here…'></textarea></div>
-      <div class="actions"><button id="loadGoalkeeperBatch">Load goalkeeper batch 01</button><button id="loadGoalkeeperBatch02">Load goalkeeper batch 02</button><button id="loadGoalkeeperBatch03">Load goalkeeper batch 03</button><button id="bulkImportButton" class="primary">Import player batch</button><button id="bulkClearButton">Clear batch</button></div>
+      <div class="field"><label for="batchLibrarySelect">Prepared player batch</label><select id="batchLibrarySelect"><option value="">Choose a prepared batch…</option><option value="data/goalkeepers_batch_01.json">Goalkeepers 01</option><option value="data/goalkeepers_batch_02.json">Goalkeepers 02</option><option value="data/goalkeepers_batch_03.json">Goalkeepers 03</option><option value="data/goalkeepers_batch_04.json">Goalkeepers 04</option></select></div><div class="actions"><button id="loadSelectedBatch">Load selected batch</button><button id="bulkImportButton" class="primary">Import player batch</button><button id="bulkClearButton">Clear batch</button></div>
       <div id="bulkImportStatus" class="status" role="status">Waiting for a batch.</div>
     </div>
   </div>
@@ -315,39 +315,18 @@ async function importPlayerBatch(){
  status.textContent='Batch finished. Added '+added+', skipped existing '+skipped+', failed '+failed+'. New players are inactive.';
 }
 
-document.getElementById('loadGoalkeeperBatch').onclick=async()=>{
+document.getElementById('loadSelectedBatch').onclick=async()=>{
  const status=document.getElementById('bulkImportStatus');
- status.textContent='Loading prepared goalkeeper batch…';
+ const path=document.getElementById('batchLibrarySelect').value;
+ if(!path){status.textContent='Choose a prepared batch first.';return;}
+ status.textContent='Loading selected batch…';
  try{
-  const response=await fetch('./data/goalkeepers_batch_01.json',{cache:'no-store'});
+  const response=await fetch('./'+path,{cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const batch=await response.json();
   document.getElementById('bulkPlayerJson').value=JSON.stringify(batch,null,2);
-  status.textContent='Loaded '+batch.length+' goalkeeper records. Review the batch, then press Import player batch.';
- }catch(error){status.textContent='Could not load the prepared batch: '+error.message+'. Refresh the website and try again.';}
-};
-
-document.getElementById('loadGoalkeeperBatch02').onclick=async()=>{
- const status=document.getElementById('bulkImportStatus');
- status.textContent='Loading prepared goalkeeper batch 02…';
- try{
-  const response=await fetch('./data/goalkeepers_batch_02.json',{cache:'no-store'});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const batch=await response.json();
-  document.getElementById('bulkPlayerJson').value=JSON.stringify(batch,null,2);
-  status.textContent='Loaded '+batch.length+' goalkeeper records. Review the batch, then press Import player batch.';
- }catch(error){status.textContent='Could not load the prepared batch: '+error.message+'. Refresh the website and try again.';}
-};
-document.getElementById('loadGoalkeeperBatch03').onclick=async()=>{
- const status=document.getElementById('bulkImportStatus');
- status.textContent='Loading prepared goalkeeper batch 03…';
- try{
-  const response=await fetch('./data/goalkeepers_batch_03.json',{cache:'no-store'});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const batch=await response.json();
-  document.getElementById('bulkPlayerJson').value=JSON.stringify(batch,null,2);
-  status.textContent='Loaded '+batch.length+' goalkeeper records. Review the batch, then press Import player batch.';
- }catch(error){status.textContent='Could not load the prepared batch: '+error.message+'. Refresh the website and try again.';}
+  status.textContent='Loaded '+batch.length+' records. Review the batch, then press Import player batch.';
+ }catch(error){status.textContent='Could not load batch: '+error.message+'. Refresh and try again.';}
 };
 document.getElementById('bulkImportButton').onclick=importPlayerBatch;
 document.getElementById('bulkClearButton').onclick=()=>{document.getElementById('bulkPlayerJson').value='';document.getElementById('bulkImportStatus').textContent='Batch cleared.';};
