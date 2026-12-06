@@ -54,13 +54,13 @@ begin
     -- Use the saved overall rating for each player; missing ratings default to 50.
     select coalesce(avg(
       case
-        when coalesce(p->'rating'->>'overall_rating', p->>'overall_rating', p->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
+        when coalesce(player->'rating'->>'overall_rating', player->>'overall_rating', player->'ratings'->>'overall_rating') ~ '^[0-9]+(\.[0-9]+)?$'
         then greatest(1, least(100, (coalesce(p->'rating'->>'overall_rating', p->>'overall_rating', p->'ratings'->>'overall_rating'))::numeric))
         else 50
       end
     ), 50)
     into v_home_strength
-    from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players', '[]'::jsonb)) as p;
+    from jsonb_array_elements(coalesce(v_fixture.home_snapshot->'players', '[]'::jsonb)) as players(player);
 
     select coalesce(avg(
       case
@@ -70,7 +70,7 @@ begin
       end
     ), 50)
     into v_away_strength
-    from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players', '[]'::jsonb)) as p;
+    from jsonb_array_elements(coalesce(v_fixture.away_snapshot->'players', '[]'::jsonb)) as players(player);
 
     -- A 10-point strength advantage shifts expected goals by about 0.35.
     -- Home advantage adds a small boost. Expected goals are kept in a sensible range.
